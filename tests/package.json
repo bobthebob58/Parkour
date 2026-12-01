@@ -6,6 +6,7 @@
     "baner": "node run.js alle-baner.js",
     "e2e": "node run.js e2e.js",
     "touch": "TOUCH=telefon node run.js beroering.js && TOUCH=ipad node run.js beroering.js",
+    "efterbehandling": "POST=2 node run.js efterbehandling.js",
     "test": "node run.js alle-baner.js && node run.js e2e.js && TOUCH=telefon node run.js beroering.js",
     "bot": "node run.js bot.js",
     "billeder": "node run.js levels.js",

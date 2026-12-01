@@ -247,35 +247,71 @@ if (portraitMq) {
   window.addEventListener('resize', onPortraitChange);
 }
 
-// ---- Billedkvalitet på telefon og tablet ----
-// Opløsningen sænkes, hvis billedraten falder under ca. 40, og hæves igen, når der er luft.
-// En sænkning beholdes kun, hvis den hjalp: er billedraten låst (fx 30 i iOS' strømsparetilstand),
-// gør færre pixels ingen forskel, og så går den tilbage og prøver ikke lavere igen på banen.
-const quality = { pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0 };
-function resetQualityFloor() { quality.floor = quality.min; quality.trial = null; }
+// ---- Billedkvalitet (regulator) ----
+// Billedraten måles i vinduer på 2 s, mens man spiller. Falder den (under CFG.post.touchFps på touch,
+// CFG.post.desktopFps ellers), prøves ét trin ned. Et trin beholdes kun, hvis det hjalp (mindst 10 % flere
+// billeder): er billedraten låst (fx 30 i iOS' strømsparetilstand), gør det ingen forskel, og så går den
+// tilbage og prøver ikke det trin igen på banen.
+// Touch:    1) efterbehandlingen ned (glød → farve → direkte, hvis lærredet har antialiasing)
+//           2) de lette knapper samlet: skygger hvert 2. billede, enkel lava, færre skyer, færre effekter
+//           3) opløsningen i trin af 0,25 ned til 0,75; den hæves igen live ved over 56 billeder/s
+// Computer: kun efterbehandlingen. Efterbehandling og knapper hæves kun mellem banerne (qualityOnLevelLoad).
+// ?post=N låser efterbehandlingens trin (tests).
+const quality = { pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0, tierFloor: 0, lite: false, liteTried: false, sum: 0, cnt: 0 };
+function resetQualityFloor() {
+  quality.floor = quality.min; quality.trial = null;
+  quality.tierFloor = post.floorTier(); quality.liteTried = false;
+}
+function setQualityLite(on) {
+  quality.lite = on;
+  shadowBudget.every = on ? 2 : 1;
+  setLavaDetail(!on);
+  setCloudDensity(on ? 0.6 : 1);
+  fx.lite = on;
+}
+function setQualityPr(pr) {
+  if (pr === quality.pr) return;
+  quality.pr = pr;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  syncPointScale();
+}
 function updateQuality(dt) {
-  if (!touch.active || game.state !== 'playing' || debug.freeze) { quality.t = 0; quality.n = 0; return; }
+  if (game.state !== 'playing' || debug.freeze) { quality.t = 0; quality.n = 0; return; }
   quality.t += dt; quality.n++;
   if (quality.t < 2) return;
   const fps = quality.n / quality.t;
   quality.t = 0; quality.n = 0;
-  const cap = Math.min(window.devicePixelRatio || 1, quality.max);
-  let pr = quality.pr;
-  if (quality.trial) {
-    if (fps < quality.trial.fps * 1.1) { pr = quality.trial.pr; quality.floor = quality.trial.pr; } // hjalp ikke
+  quality.sum += fps; quality.cnt++;
+  const tr = quality.trial;
+  if (tr) {
     quality.trial = null;
-  } else if (fps < 40 && pr > quality.floor) {
-    quality.trial = { fps, pr };
-    pr = Math.max(quality.floor, pr - 0.25);
-  } else if (fps > 56) pr = Math.min(cap, pr + 0.125);
-  if (pr !== quality.pr) {
-    quality.pr = pr;
-    renderer.setPixelRatio(pr);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    syncPointScale();
+    if (fps < tr.fps * 1.1) { // hjalp ikke
+      if (tr.kind === 'tier') { post.setTier(tr.prev); quality.tierFloor = tr.prev; }
+      else if (tr.kind === 'lite') { setQualityLite(false); quality.liteTried = true; }
+      else { setQualityPr(tr.prev); quality.floor = tr.prev; }
+    }
+    return;
   }
+  const canTier = !post.pinned && post.tier > quality.tierFloor;
+  if (!touch.active) {
+    if (fps < CFG.post.desktopFps && canTier) { quality.trial = { kind: 'tier', fps, prev: post.tier }; post.setTier(post.tier - 1); }
+    return;
+  }
+  if (fps < CFG.post.touchFps) {
+    if (canTier) { quality.trial = { kind: 'tier', fps, prev: post.tier }; post.setTier(post.tier - 1); }
+    else if (!quality.lite && !quality.liteTried) { quality.trial = { kind: 'lite', fps }; setQualityLite(true); }
+    else if (quality.pr > quality.floor) { quality.trial = { kind: 'pr', fps, prev: quality.pr }; setQualityPr(Math.max(quality.floor, quality.pr - 0.25)); }
+  } else if (fps > 56) setQualityPr(Math.min(window.devicePixelRatio || 1, quality.max, quality.pr + 0.125));
 }
 
-// Kaldes efter hver baneindlæsning (kvalitetstrin kan hæves igen mellem banerne)
-function qualityOnLevelLoad() {}
+// Kaldes efter hver baneindlæsning: gik forrige bane over 57 billeder/s i snit, hæves ét trin
+// (først de lette knapper, så efterbehandlingen op mod spillerens valg) – aldrig midt i en bane.
+function qualityOnLevelLoad() {
+  const avg = quality.cnt >= 3 ? quality.sum / quality.cnt : 0;
+  quality.sum = 0; quality.cnt = 0;
+  if (avg <= 57) return;
+  if (quality.lite) setQualityLite(false);
+  else if (!post.pinned && post.tier < post.wantTier()) post.setTier(post.tier + 1);
+}
 
