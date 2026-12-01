@@ -122,17 +122,24 @@ module.exports = async (page, h) => {
   await page.keyboard.down('Space');
   await page.waitForFunction(() => skyhoj.player.body.velocity.y < 1 && !skyhoj.player.grounded, null, { timeout: 60000, polling: 20 });
   await page.keyboard.up('Space'); await page.keyboard.down('Space');
-  let peakD = yd;
+  let peakD = yd, fovD = 0, fxD = 0;
   const tD = await ev(() => skyhoj.level.time);
   while ((await ev(() => skyhoj.level.time)) < tD + 1.0) {
-    const s = await ev(() => ({ y: skyhoj.player.body.position.y, vy: skyhoj.player.body.velocity.y, aj: skyhoj.player.airJumps, g: skyhoj.player.grounded }));
+    const s = await ev(() => ({ y: skyhoj.player.body.position.y, vy: skyhoj.player.body.velocity.y, aj: skyhoj.player.airJumps, g: skyhoj.player.grounded,
+      fov: skyhoj.camera.fov, fx: skyhoj.fx.active() }));
     peakD = Math.max(peakD, s.y);
+    if (s.aj === 0) { fovD = Math.max(fovD, s.fov); fxD = Math.max(fxD, s.fx); } // efter dobbelthoppet
     // Mellemrum holdes, mens dobbelthoppet stiger (at slippe ville skære hoppet af).
     // På vej ned hamres der løs: der må ikke komme et tredje hop.
     if (s.aj === 0 && s.vy < 0 && !s.g) { await page.keyboard.up('Space'); await page.keyboard.down('Space'); }
   }
   await page.keyboard.up('Space');
   check('Dobbelthop: præcis ét ekstra hop i luften', peakD - yd > 3.2 && peakD - yd < 5.5, `(top +${(peakD - yd).toFixed(2)} m)`);
+  check('Dobbelthop: kameraet vider sig kort ud', fovD > 71, `(synsvinkel op til ${fovD.toFixed(1)}°)`);
+  check('Dobbelthop: chokbølgeringen vises', fxD > 0, `(${fxD} effekter)`);
+  await simWait(1.0);
+  const fovBack = await ev(() => skyhoj.camera.fov);
+  check('Synsvinklen er tilbage inden for 2 s', fovBack < 70.5, `(${fovBack.toFixed(2)}°)`);
   await ev(() => { skyhoj.abilities.owned.double = false; });
 
   // 7c. Hands: jump at a ledge that is too high – the hands catch it, W climbs up
@@ -225,6 +232,8 @@ module.exports = async (page, h) => {
   await page.click('#btn-next');
   await h.wait(800);
   check('"Næste bane" teleporterer til bane 2', await ev(() => skyhoj.game.state === 'playing' && skyhoj.game.levelIndex === 1));
+  const rootScale = await ev(() => skyhoj.player.model.root.scale.x);
+  check('Løberen har fuld størrelse efter portalen', rootScale === 1, `(skala ${rootScale})`);
   const bannerTxt = await ev(() => document.getElementById('level-banner-name').textContent);
   const name2 = await ev(() => skyhoj.LEVELS[1].name);
   check('Banebanner vises', bannerTxt === name2, `(${bannerTxt})`);
@@ -242,6 +251,16 @@ module.exports = async (page, h) => {
     await page.keyboard.up('KeyW');
     check('W sætter fart på skateboardet', skSpeed > 5, `(${skSpeed.toFixed(1)} m/s)`);
   }
+  // 11c. Back to the menu via the pause menu: the camera is back at 70°
+  await ev(() => { skyhoj.startLevel(1); });
+  await h.wait(400);
+  await page.keyboard.press('KeyP');
+  await h.wait(300);
+  await page.click('#btn-quit');
+  await page.waitForFunction(() => skyhoj.game.state === 'menu', null, { timeout: 30000 }).catch(() => {});
+  await h.wait(300);
+  const menuFov = await ev(() => skyhoj.camera.fov);
+  check('Menuen viser kameraet med 70° synsvinkel', menuFov === 70, `(${menuFov}°)`);
   await ev(() => { skyhoj.startLevel(1); });
   await h.wait(400);
 

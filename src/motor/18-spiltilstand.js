@@ -22,6 +22,9 @@ function loadLevel(i) {
   cam.yaw = -level.data.startHeading;
   cam.pitch = 0.3;
   cam.curDist = CFG.camera.dist;
+  resetCamJuice();
+  fx.clear();
+  shadowBudget.force = true;
   renderHotbar(); // skjules på skateboardbanen
   resetQualityFloor();
   qualityOnLevelLoad();
@@ -53,6 +56,9 @@ function restartLevel(manual) {
   level.reset();
   respawnPlayer();
   cam.yaw = -level.data.startHeading;
+  resetCamJuice();
+  appearPlayer();
+  shadowBudget.force = true;
   game.levelTime = 0;
   game.levelCoins = 0;
   abilities.chalkActive = 0;
@@ -74,6 +80,9 @@ function respawnAtCheckpoint() {
   if (player.skate) player.skate.heading = h;
   cam.yaw = -h;
   cam.target.set(b.position.x, b.position.y + CFG.camera.height - CFG.player.radius, b.position.z);
+  resetCamJuice();
+  appearPlayer();
+  shadowBudget.force = true;
   abilities.chalkActive = 0;
 }
 
@@ -94,10 +103,17 @@ function die() {
   fl.classList.remove('on');
   void fl.offsetWidth;
   fl.classList.add('on');
-  for (let i = 0; i < 3; i++) {
-    particles.burst(b.position.x, CFG.lavaY + 0.3, b.position.z, 22, { color: i ? '#ff7a1a' : '#ffd24a', speed: 7, up: 2.2, size: 0.55, life: 1.1, grav: 14, drag: 0.5, spread: 1 });
+  // Plask: glød i lavaen, en krone af dråber, sprøjt, røg og en ring hen over overfladen
+  const x = b.position.x, z = b.position.z;
+  lavaSplash(x, z);
+  particles.burst(x, CFG.lavaY + 0.3, z, 24, { color: '#ffb347', speed: 3.5, up: 6, size: 0.5, life: 1.1, grav: 22, drag: 0.3 });
+  for (let i = 0; i < 2; i++) {
+    particles.burst(x, CFG.lavaY + 0.3, z, 16, { color: i ? '#ff7a1a' : '#ffd24a', speed: 7, up: 2.2, size: 0.55, life: 1.1, grav: 14, drag: 0.5, spread: 1 });
   }
-  cam.shake = 0.6;
+  particles.burst(x, CFG.lavaY + 1.2, z, 10, { color: '#4f4440', speed: 1.1, up: 1.5, size: 1.2, life: 2.0, grav: -1.2, drag: 1.2, spread: 1.2 });
+  fx.ring(x, CFG.lavaY + 0.1, z, { color: '#ff8a2a', r0: 0.5, r1: 6, life: 0.9, alpha: 0.8 });
+  cam.deathLook.copy(cam.target);
+  camKick({ trauma: 0.9 });
   toast(T.toastDeath, 'bad', 2600);
   saveGame();
 }
@@ -107,6 +123,7 @@ function enterPortal() {
   releaseRope(false);
   setState('portal');
   game.portalTimer = 0.75;
+  camKick({ fov: 12 });
   audio.play('portal');
   $('fade').classList.add('on');
   const c = level.portal.center;
@@ -125,6 +142,9 @@ function completeLevel() {
   if (!prevBest || game.levelTime < prevBest) game.best[game.levelIndex] = Math.round(game.levelTime * 10) / 10;
   saveGame();
   $('fade').classList.remove('on');
+  // den krympede løber må ikke stå tilbage bag skærmen "Bane fuldført"
+  player.model.root.scale.setScalar(1);
+  player.model.root.visible = false;
   if (last) {
     setText('victory-time', formatTime(game.totalTime));
     setText('victory-deaths', String(game.deaths));
@@ -209,6 +229,7 @@ function frame(now) {
   level.update(dt, elapsed);
   updatePlayerVisual(dt, elapsed);
   particles.update(dt);
+  fx.update(dt);
   if (debug.freeCam) { /* kameraet styres udefra */ }
   else if (s === 'menu' || (s === 'shop' && game.shopReturn === 'menu')) updateMenuCamera(elapsed);
   else updateCamera(dt);
@@ -333,6 +354,7 @@ function boot() {
   game.sound = save ? save.sound !== false : true;
   audio.enabled = game.sound;
   loadLevel(clamp(game.savedLevel, 0, LEVELS.length - 1));
+  fx.prewarm();
   refreshMenu();
   // Telefon og tablet: touch-styring (joystick, HOP, EVNE og pause) i stedet for tastatur og mus
   if (prefersTouch()) setTouchMode(true);
@@ -411,6 +433,11 @@ function boot() {
         level.anchors.forEach((a, i) => { a.pos.set(s.anchors[i].p.x, s.anchors[i].p.y, s.anchors[i].p.z); a.vel.set(s.anchors[i].v.x, s.anchors[i].v.y, s.anchors[i].v.z); });
         level.coins.forEach((c, i) => { c.collected = s.coins[i]; });
         level.setCheckpoint(s.cp >= 0 ? level.platforms[s.cp] : null);
+        fx.clear();
+        resetCamJuice();
+        P.appear = 1;
+        P.model.root.scale.setScalar(1);
+        shadowBudget.force = true;
         if (game.state === 'playing') { $('screen-complete').classList.add('hidden'); }
       },
       // Start en vilkårlig banedefinition (uden at ændre LEVELS permanent)
@@ -435,6 +462,7 @@ function boot() {
       },
       camTo(x, y, z, tx, ty, tz) {
         debug.freeCam = true;
+        resetCamJuice();
         camera.position.set(x, y, z);
         camera.lookAt(tx, ty, tz);
         camera.updateMatrixWorld();

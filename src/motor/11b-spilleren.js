@@ -44,7 +44,22 @@ function respawnPlayer() {
   player.groundVel.set(0, 0, 0);
   player.facing = -level.data.startHeading;
   player.model.root.visible = true;
+  player.model.root.scale.setScalar(1);
+  player.appear = 1;
+  player.portalSpin = 0;
   cam.target.set(s.x, s.y + CFG.camera.height - CFG.player.radius, s.z);
+}
+
+// Løberen "materialiserer" sig ved genstart: vokser frem med et lille hop, omgivet af en grøn spiral
+function appearPlayer() {
+  player.appear = 0;
+  player.model.root.scale.setScalar(0.01);
+  const p = player.body.position, feet = p.y - CFG.player.radius;
+  for (let i = 0; i < 20; i++) {
+    const a = i * 0.6, ca = Math.cos(a), sa = Math.sin(a);
+    particles.emit(p.x + ca * 0.7, feet + (i / 19) * 2, p.z + sa * 0.7, -sa * 2.2, 1.2, ca * 2.2, '#5dff9b', 0.24, 0.5, 0, 1);
+  }
+  fx.ring(p.x, feet + 2.4, p.z, { color: '#5dff9b', r0: 1.0, r1: 0.7, life: 0.3, thick: 0.25, alpha: 0.8, dy: -8 });
 }
 
 // Ønsket bevægelsesretning ud fra WASD (eller touch-joysticket) og kameraets retning
@@ -158,6 +173,8 @@ function doubleJump(w) {
     const a = (i / 18) * Math.PI * 2;
     particles.emit(p.x, p.y - 0.3, p.z, Math.cos(a) * 4, -0.5, Math.sin(a) * 4, '#dff4ff', 0.28, 0.45, 0, 3);
   }
+  fx.ring(p.x, p.y - CFG.player.radius, p.z, { color: '#dff4ff', r0: 0.4, r1: 2.6, life: 0.35, thick: 0.18, alpha: 0.8 });
+  camKick({ fov: 3 });
 }
 
 // Opvind fra ventiler og vindsøjler: løfter, til man svæver i toppen
@@ -290,6 +307,9 @@ function startHang(c) {
   audio.play('grab');
   const F = hangFrame(player.hang);
   particles.burst(F.hx, F.hy + 0.05, F.hz, 6, { color: abilities.chalkActive > 0 ? '#ffffff' : '#cfc6b8', speed: 1.2, up: 0.4, size: 0.18, life: 0.5, grav: 2 });
+  fx.flash(F.hx, F.hy + 0.05, F.hz, { color: abilities.chalkActive > 0 ? '#ffffff' : '#ffe2a8', size: 1.1, life: 0.15 });
+  if (c.kind === 'ledge') fx.ring(F.hx + F.nx * 0.03, F.hy - 0.05, F.hz + F.nz * 0.03, { color: '#fff1d6', r0: 0.2, r1: 0.9, life: 0.25, thick: 0.3, alpha: 0.5, nx: F.nx, ny: 0, nz: F.nz });
+  camKick({ dip: -0.6 });
   if (c.kind === 'bar' && player.hints.bar < 2) { player.hints.bar++; toast(T.toastBarHint, 'gold', 3400); }
   if (c.kind === 'zip' && !player.hints.zip) { player.hints.zip = 1; toast(T.toastZipHint, 'gold', 3000); audio.play('zip'); }
   if (c.kind === 'ledge' && player.hints.grab < 2) { player.hints.grab++; toast(T.toastGrabHint, 'gold', 3400); }
@@ -486,7 +506,12 @@ function skateControl(dt) {
     const plat = player.groundPlat;
     if (plat && plat.type === 'boost' && along < plat.def.boost) {
       along = plat.def.boost;
-      if (sk.boostT <= 0) { sk.boostT = 0.6; audio.play('boost'); particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 16, { color: '#7dfcff', speed: 4, up: 0.3, size: 0.3, life: 0.5, grav: 0 }); }
+      if (sk.boostT <= 0) {
+        sk.boostT = 0.6; audio.play('boost');
+        particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 16, { color: '#7dfcff', speed: 4, up: 0.3, size: 0.3, life: 0.5, grav: 0 });
+        fx.ring(b.position.x, b.position.y - CFG.player.radius + 0.04, b.position.z, { color: '#7dfcff', r0: 0.6, r1: 3, life: 0.45, alpha: 0.6 });
+        camKick({ fov: 5 });
+      }
     }
     const kd = Math.exp(-S.lateral * dt);
     lx *= kd; lz *= kd;
@@ -598,6 +623,9 @@ function postStep(dt, playing) {
       toast(T.toastCheckpoint, 'gold', 2600);
       audio.play('buy');
       particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 24, { color: '#5dff9b', speed: 4, up: 1.2, size: 0.25, life: 0.8, grav: 3 });
+      const c = plat.mesh.position, top = c.y + plat.def.h / 2, R = plat.cpR || 1;
+      fx.pillar(c.x, top, c.z, { color: '#5dff9b', r: R });
+      fx.ring(c.x, top + 0.05, c.z, { color: '#5dff9b', r0: 0.5, r1: R * 2.4, life: 0.6, alpha: 0.7 });
     }
     if (plat.type === 'bounce') {
       b.velocity.y = plat.def.pow;
@@ -607,6 +635,8 @@ function postStep(dt, playing) {
       plat.squash = 1;
       audio.play('bounce');
       particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 14, { color: '#c8ff6a', speed: 4, up: 0.6, size: 0.25, life: 0.6, grav: 6 });
+      fx.ring(b.position.x, b.position.y - CFG.player.radius + 0.04, b.position.z, { color: '#c8ff6a', r0: 0.6, r1: 2.4, life: 0.4, alpha: 0.6 });
+      camKick({ fov: 4 });
     } else if (plat.type === 'crumble' && plat.state === 'solid') {
       level.triggerCrumble(plat);
       particles.burst(b.position.x, b.position.y - 0.4, b.position.z, 10, { color: '#c49a62', speed: 2.5, up: 0.4, size: 0.22, life: 0.7, grav: 8 });
@@ -642,6 +672,12 @@ function onLand(vy) {
     particles.burst(p.x, p.y - CFG.player.radius + 0.05, p.z, Math.floor(clamp(-vy, 4, 14)), {
       color: player.groundPlat && player.groundPlat.icy ? '#e6f7ff' : '#d8cfbf', speed: 2.6, up: 0.25, size: 0.3, life: 0.55, grav: 0, drag: 3,
     });
+    if (vy < -14) {
+      fx.ring(p.x, p.y - CFG.player.radius + 0.04, p.z, {
+        color: player.groundPlat && player.groundPlat.icy ? '#e6f7ff' : '#f1e6d0', r0: 0.5, r1: clamp(-vy / 9, 1.5, 3.2), life: 0.4, alpha: 0.45,
+      });
+    }
+    camKick({ dip: -clamp((-vy - 6) * 0.08, 0, 1.6), trauma: vy < -26 ? 0.3 : 0 });
   }
   player.flipT = -1;
 }
@@ -656,7 +692,9 @@ function knockback(barBody, nx, nz, r) {
   v.y = Math.max(v.y, 5.5);
   player.knockCooldown = 0.5;
   player.jumpCooldown = 0.12;
-  cam.shake = 0.35;
+  camKick({ trauma: 0.55 });
+  const p = player.body.position;
+  fx.flash(p.x - nx * 0.4, p.y + 0.3, p.z - nz * 0.4, { color: '#fff4d8', size: 1.6, life: 0.18 });
   audio.play('hit');
 }
 
@@ -666,6 +704,7 @@ function collectCoin(c) {
   game.levelCoins += CFG.coinValue;
   audio.play('coin');
   particles.burst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 16, { color: '#ffd84a', speed: 3.5, up: 0.8, size: 0.2, life: 0.6, grav: 3 });
+  fx.flash(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, { color: '#ffd76a', size: 1.8, life: 0.2 });
   toast(T.toastCoin(CFG.coinValue), 'gold', 1100);
 }
 
@@ -682,6 +721,19 @@ const _bp = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0), _blobRay =
 function updatePlayerVisual(dt, elapsed) {
   const m = player.model, b = player.body, s = player.cs;
   m.root.position.set(b.position.x, b.position.y, b.position.z);
+  // Portalen suger løberen ind: mod midten, mindre og snurrende (fysikken mærker intet)
+  let suck = 0;
+  if (game.state === 'portal' && level.portal) {
+    const k = clamp(1 - game.portalTimer / 0.75, 0, 1);
+    suck = k * k;
+    m.root.position.lerp(level.portal.center, suck);
+    m.root.scale.setScalar(Math.max(0.05, 1 - 0.9 * suck));
+    player.portalSpin = (player.portalSpin || 0) + dt * 20 * suck;
+  } else if (player.appear < 1) {
+    player.appear = Math.min(1, player.appear + dt / 0.3);
+    const t = player.appear - 1; // easeOutBack: vokser lidt over fuld størrelse og falder på plads
+    m.root.scale.setScalar(Math.max(0.01, 1 + 2.7 * t * t * t + 1.7 * t * t));
+  } else if (m.root.scale.x !== 1) m.root.scale.setScalar(1);
   const relX = b.velocity.x - player.groundVel.x, relZ = b.velocity.z - player.groundVel.z;
   const sp = Math.hypot(relX, relZ);
   const sk = player.skate;
@@ -689,7 +741,7 @@ function updatePlayerVisual(dt, elapsed) {
   else if (player.hang) { /* retningen sættes af pinHang */ }
   else if (sp > 0.7) player.facing = angleDamp(player.facing, Math.atan2(-relX, -relZ), 14, dt);
   else if (game.state === 'playing' && (wish.x || wish.z)) player.facing = angleDamp(player.facing, Math.atan2(-wish.x, -wish.z), 10, dt);
-  m.inner.rotation.y = player.facing;
+  m.inner.rotation.y = player.facing + (suck ? player.portalSpin : 0);
   // På skateboardet følger brættet underlagets hældning
   let pitch = 0;
   if (sk && player.grounded) {
