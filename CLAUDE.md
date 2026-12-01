@@ -26,12 +26,13 @@ skateboard level, rope, chalk, coins and a shop. It must keep working by double-
 | `src/motor/02-tekster.js` | all Danish UI strings (`T`) |
 | `src/motor/03-temaer.js` | built-in sky themes (kits add their own) |
 | `src/motor/04-baner.js` | **comment only**: the level segment format. `const LEVELS` is generated from `src/baner/*.json` |
-| `src/motor/05…08` | helpers, procedural textures, renderer/sky/lava/light, physics world |
+| `src/motor/05…08` | helpers, procedural textures, renderer/sky/light (07: `SKY_FN`, lava-lit env map, texel-snapped shadows + `shadowBudget`), physics world |
+| `src/motor/07a/07b/07c` | 07a lava shader (+ `lavaSplash`), 07b instanced cloud deck, 07c post pipeline: tier 0 direct / 1 colour grade / 2 + bloom (`post`, `glowBlend`, `glowMask`, alpha = glow mask, "Effekter" button) |
 | `src/motor/09-banebygger.js` | `buildLevelData`: segments → platforms, bars, zips, anchors, coins |
 | `src/motor/09b-verdenssaet.js` | world-kit system + default "sten" kit |
 | `src/motor/10-baneobjekter.js` | `Level` class at runtime: moving/crumble/spin/conveyor/vent…, portal, checkpoints |
-| `src/motor/11a/11b-spilleren.js` | player: body, movement, hands (ledge/bar/zip), double jump, skateboard. The runner model (`src/figur/figur.js`) is inserted between 11a and 11b |
-| `src/motor/12b-beroering.js` | touch controls (phone/iPad): analog joystick, camera drag, HOP/EVNE/pause buttons, hotbar taps, `forTouch()` text rewriting (+ `T_TOUCH` in 02), resolution governor |
+| `src/motor/11a/11b-spilleren.js` | player: body, movement, hands (ledge/bar/zip), double jump, skateboard. The runner model (`src/figur/figur.js`) is inserted between 11a and 11b. `11c-effekter.js`: pooled FX (rings, flashes, checkpoint pillar) |
+| `src/motor/12b-beroering.js` | touch controls (phone/iPad): analog joystick, camera drag, HOP/EVNE/pause buttons, hotbar taps, `forTouch()` text rewriting (+ `T_TOUCH` in 02), quality governor (post tier, lite knobs, pixel ratio; desktop too) |
 | `src/motor/12…17` | input, camera, abilities (chalk, rope), WebAudio, UI/HUD/shop, save/load |
 | `src/motor/18-spiltilstand.js` | game state, main loop, `debug`, `showcaseDef`, `window.skyhoj` test hooks (only with `?debug`: snapshot/restore, playDef, showcase, camTo …) |
 | `src/baner/L01.json … L15.json` | levels as data (`name, kit, theme, reward, needsRope, needsDouble, skate, segs`). `look` fields are design notes, stripped at build |
@@ -57,6 +58,10 @@ First time in a session: `cd tests && npm ci` (Chromium is preinstalled in cloud
 | `npm run baner` | ~20 min | all 15 levels + requirement checks |
 | `npm run e2e` | ~10 min | 36 real mouse/keyboard checks |
 | `TOUCH=telefon node run.js beroering.js` | ~4 min | touch checks on an emulated phone (`TOUCH=ipad` for iPad) |
+| `POST=2 node run.js efterbehandling.js` | ~2 min | post pipeline checks (glow, grade, alpha, tiers, button) |
+
+- `POST` picks the post tier in tests: default `0` (direct, fastest in SwiftShader) for bot/e2e/touch;
+  the screenshot scripts (`billeder`, `skaerme`, `verden`, `figur`) default to `2` so docs show the real look.
 
 - **CI runs all of this on every push/PR** (`.github/workflows/test.yml`: build check, e2e, levels
   in 3 parallel jobs, touch on phone + iPad) in about 4 minutes – far faster than in a session. Test only what you changed

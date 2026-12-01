@@ -62,7 +62,8 @@ materials reflect the lava. There is no separate lava light. Optional fields for
 - `envInt` ([`CFG.light.env`]): brightness of the whole environment map (ambient fill and reflections).
   Raise it a little (≈ +0.1) if a dark world looks muddy in the shadows; lower it if a pale world looks flat.
 - `grade` (object, optional): colour mood for the post pipeline (07c), e.g. `{ sat, con, lift, gain, vig,
-  lavaBloom }`; without it a mood is derived from the theme.
+  bloom, lavaBloom }`. A mood (day / golden / night / volcano) is derived from the theme, and the fields
+  you give here are laid on top of it, so `{ lavaBloom: 0.18 }` only changes that one value.
 
 ## Platforms: `platform(p)` → THREE.Object3D
 

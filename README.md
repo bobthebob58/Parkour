@@ -17,6 +17,7 @@ Spillet er bygget med [Three.js](https://threejs.org) (grafik) og [cannon-es](ht
 - [Hænderne, dobbelthop og skateboard](#hænderne-dobbelthop-og-skateboard)
 - [Mønter, butik og kontrolpunkter](#mønter-butik-og-kontrolpunkter)
 - [De 15 baner](#de-15-baner)
+- [Grafikken: glød, lys og spilfølelse](#grafikken-glød-lys-og-spilfølelse)
 - [Byggedagbog – billeder fra hele processen](#byggedagbog--billeder-fra-hele-processen)
 - [Teknisk overblik](#teknisk-overblik)
 - [Tests](#tests)
@@ -169,6 +170,26 @@ Startudsigten og et perspektiv fra cirka en tredjedel inde på banen findes for 
 
 ---
 
+## Grafikken: glød, lys og spilfølelse
+
+Spillet bruger Three.js til mere end at tegne platforme:
+
+- **Glød (bloom):** Lavaens revner, neonlys, portalen, mønter og solen gløder. Gløden er selektiv: hvide platforme i solskin gløder ikke, kun ting der selv lyser.
+- **Farvestemning:** Hver verden får sin egen stemning (dag, gylden time, nat, vulkan) med mætning, kontrast og en blød vignet.
+- **Lys fra lavaen:** Platformenes undersider bliver varmt oplyst nedefra, og blanke materialer spejler lavaen.
+- **Lavahavet:** Glødende revner og flydende pøle. Det glider sømløst over i himlen ved horisonten med en varm dis.
+- **Skyhavet:** Ét lyst skydæk med glød fra lavaen nedenunder. Falder du gennem en sky, bliver skærmen ikke hvid.
+- **Skygger:** Skyggerne står stille i stedet for at kravle, og de er skarpest der, hvor du kigger hen.
+- **Spilfølelse:**
+  - Kameraet reagerer på fart og hop.
+  - Dobbelthop, greb, hårde landinger og kontrolpunkter giver ringe og lysglimt.
+  - Falder du i lavaen, plasker den.
+  - Portalen suger løberen ind.
+
+  Med "reduceret bevægelse" i styresystemet dæmpes kamerabevægelserne.
+
+Gløden og farvestemningen er slået til på computere og fra på telefoner, så de kører hurtigt. Du kan slå dem til og fra med **Effekter: Til/Fra** i pausemenuen. Falder billedraten, skruer spillet selv ned for effekterne, men kun hvis det faktisk hjælper.
+
 ## Byggedagbog – billeder fra hele processen
 
 Spillet er bygget i to omgange. Begge blev dokumenteret med skærmbilleder, som blev taget automatisk i en headless browser.
@@ -319,7 +340,7 @@ Testene fra version 1 fandt allerede dengang reelle fejl:
 ```
 index.html   Indlæser Three.js + cannon-es fra CDN, HUD, touch-knapper og alle menuskærme
 style.css    HUD, hotbar, grebsmåler, menuer, butik, banevalg (glas-look, responsivt)
-game.js      Hele spillet i én fil (ca. 12.800 linjer). Den BYGGES af src/ – ret aldrig i den direkte
+game.js      Hele spillet i én fil (ca. 14.400 linjer). Den BYGGES af src/ – ret aldrig i den direkte
 src/motor     Motoren, ét afsnit pr. fil:
                00 Start                  09b Verdenssæt-systemet
                01 Konfiguration          10  Baneobjekter i drift (bevægelige, drejeskiver, ventiler …)
@@ -328,7 +349,9 @@ src/motor     Motoren, ét afsnit pr. fil:
                04 Banernes format        13  Kamera
                05 Hjælpefunktioner       14  Evner (kridt og reb)
                06 Teksturer              15  Lyd (procedurel WebAudio)
-               07 Himmel, lava, lys      16  Brugerflade
+               07 Himmel, lys, skygger   16  Brugerflade
+               07a Lava  07b Skyer       11c Effekter (ringe, glimt)
+               07c Efterbehandling (glød, farvestemning)
                08 Fysikverden            17  Gem / indlæs
                09 Banebygger             18  Spiltilstand og hovedløkke
 src/baner     De 15 baner som data (L01.json … L15.json)
@@ -354,6 +377,7 @@ CLAUDE.md       Arbejdsgang og projektkort for Claude (og andre udviklere)
 - **Verdenssæt:** Hvert sæt registrerer sig som `window.SKYHOJ_KITS[id]` og leverer funktioner, der bygger platforme, stænger, svævebaner, krogpunkter og pynt. Banen beskriver kun *hvor* tingene er. Verdenssættet bestemmer, *hvordan* de ser ud. Kildefilerne ligger i [`src/verdener`](src/verdener).
 - **Lyd:** Alle lydeffekter syntetiseres med WebAudio, så der er ingen lydfiler.
 - **Virker fra disken:** `index.html` indlæser bibliotekerne som ES-moduler og starter derefter `game.js` som et klassisk script, fordi browsere blokerer lokale modulfiler under `file://`.
+- **Efterbehandling uden tilføjelser:** Gløden og farvestemningen er skrevet direkte med Three.js' kerne (render-mål og shadere), fordi `examples`-modulerne kræver et import map. Scenen tegnes i et antialiaseret mål med de samme shadere som på skærmen. Gløden vælges via billedets alfakanal, som selvlysende materialer, lavaen og solen skriver i.
 - **Udvikler-hooks:** Med `?debug` i adressen får testene adgang til `window.skyhoj`. Det giver bl.a. gem/gendan af hele simulationen, frys og fri kamera.
 
 ## Tests
