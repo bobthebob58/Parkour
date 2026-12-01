@@ -74,7 +74,7 @@ const CFG = {
     juice: { fovMax: 9, lo: 10, hi: 28, rateUp: 3, rateDown: 2, kickDecay: 5, dipK: 140, dipZeta: 0.65, rollSkate: 0.05, rollRope: 0.035, shakeAmp: 0.22 },
   },
   // Efterbehandling (07c): glødstyrke, hvad der gløder, vignet og billedrate-grænser for kvalitetsregulatoren
-  post: { bloom: 1.1, emissiveThr: 1.0, emissiveK: 0.5, lavaBloom: 0.3, sunBloom: 0.8, vig: 0.22, desktopFps: 45, touchFps: 40 },
+  post: { bloom: 1.6, emissiveThr: 1.0, emissiveK: 0.5, lavaBloom: 0.3, sunBloom: 0.8, vig: 0.16, desktopFps: 45, touchFps: 40 },
   // Solens skyggekort: halv bredde (m) og hvor langt foran spilleren det centreres
   shadow: { ahead: 9, half: 34, halfTouch: 26, aheadTouch: 7 },
   // Lys: miljøkortets og himmellysets styrke

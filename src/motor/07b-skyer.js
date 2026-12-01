@@ -179,7 +179,7 @@ function setCloudTheme(theme) {
   const clouds = theme.clouds ?? 1; // 0 = ingen skyer (fx i rummet)
   cloudUniforms.uColor.value.set(theme.cloud);
   cloudUniforms.uOpacity.value = clouds;
-  cloudUniforms.uUnder.value.copy(_lavaUnder).multiplyScalar(0.35 * theme.lavaGlow);
+  cloudUniforms.uUnder.value.copy(_lavaUnder).multiplyScalar(0.8 * theme.lavaGlow);
   cloudMesh.visible = clouds > 0.01;
 }
 

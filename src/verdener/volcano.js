@@ -10,7 +10,8 @@
   window.SKYHOJ_THEMES.volcano = {
     top: '#1c1416', horizon: '#c4512a', bottom: '#5a1e14', sunElev: 22, sunAz: -40, sunColor: '#ffb27a', sunInt: 2.2,
     hemiSky: '#b08070', hemiInt: 0.95, fog: '#5c2c22', fogNear: 60, fogFar: 520, cloud: '#6b4a44', clouds: 0.75, stars: 0,
-    stone: '#9a8a84', exposure: 1.12, lavaGlow: 1.7,
+    stone: '#9a8a84', exposure: 1.12, lavaGlow: 1.7, envLava: 0.9,
+    grade: { lavaBloom: 0.18 },
   };
 
   window.SKYHOJ_KITS.volcano = {

@@ -106,7 +106,7 @@ const CFG = {
     juice: { fovMax: 9, lo: 10, hi: 28, rateUp: 3, rateDown: 2, kickDecay: 5, dipK: 140, dipZeta: 0.65, rollSkate: 0.05, rollRope: 0.035, shakeAmp: 0.22 },
   },
   // Efterbehandling (07c): glødstyrke, hvad der gløder, vignet og billedrate-grænser for kvalitetsregulatoren
-  post: { bloom: 1.1, emissiveThr: 1.0, emissiveK: 0.5, lavaBloom: 0.3, sunBloom: 0.8, vig: 0.22, desktopFps: 45, touchFps: 40 },
+  post: { bloom: 1.6, emissiveThr: 1.0, emissiveK: 0.5, lavaBloom: 0.3, sunBloom: 0.8, vig: 0.16, desktopFps: 45, touchFps: 40 },
   // Solens skyggekort: halv bredde (m) og hvor langt foran spilleren det centreres
   shadow: { ahead: 9, half: 34, halfTouch: 26, aheadTouch: 7 },
   // Lys: miljøkortets og himmellysets styrke
@@ -1274,31 +1274,6 @@ function buildTextures() {
     TEX.glow = toTexture(c, { repeat: false });
   }
 
-  // --- Lavastøj (tilbar, med mipmaps): R, G = forvrængning, B = hovedfelt (pøle), A = revner ---
-  // Hver kanal strækkes til 0..255. En DataTexture, ikke canvas: canvas præmultiplicerer alfa og ødelægger RGB.
-  {
-    const N = 256, rng = mulberry32(911);
-    const ch = [tileNoise(N, 4, 4, rng), tileNoise(N, 4, 4, rng), tileNoise(N, 4, 5, rng), tileNoise(N, 17, 4, rng)];
-    const data = new Uint8Array(N * N * 4);
-    ch.forEach((a, c) => {
-      let lo = 1, hi = 0;
-      for (let i = 0; i < a.length; i++) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; }
-      const k = 255 / (hi - lo);
-      for (let i = 0; i < a.length; i++) data[i * 4 + c] = Math.round((a[i] - lo) * k);
-    });
-    const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    // Nærmeste mip-niveau og ingen anisotropi: hvert ekstra texel koster meget i software-WebGL (testene),
-    // og i det fjerne blandes lavaen alligevel over i sin middelfarve og himlen
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapNearestFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = 1;
-    t.colorSpace = THREE.NoColorSpace;
-    t.needsUpdate = true;
-    TEX.lavaNoise = t;
-  }
-
   // --- Rund skygge under spilleren (landingsindikator) ---
   {
     const c = makeCanvas(128), g = c.getContext('2d');
@@ -1651,8 +1626,8 @@ function placeSun(pb) {
 
 /* =====================================================================
    7a. LAVAHAVET (animeret shader i bunden af verden)
-   Mønstret kommer fra en lille tilbar støjtekstur med mipmaps (TEX.lavaNoise, 06) i stedet for
-   støj regnet pr. pixel: billigere, og det kravler ikke i det fjerne.
+   Mønstret er støj regnet pr. pixel (skarpe revner helt tæt på). I det fjerne glider det over i en
+   middelfarve og derefter i himlen, så det ikke flimrer.
    ===================================================================== */
 const LAVA_VERT = /* glsl */`
   varying vec3 vWorld;
@@ -1662,44 +1637,51 @@ const LAVA_VERT = /* glsl */`
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 const LAVA_FRAG = /* glsl */`
-  uniform float uTime; uniform float uGlow; uniform sampler2D uNoise; uniform float uDetail;
+  uniform float uTime; uniform float uGlow; uniform float uDetail;
   uniform vec3 uLavaAvg; uniform vec2 uLavaFog; uniform float uLavaBloom; uniform vec4 uSplash;
   varying vec3 vWorld;
   ${SKY_FN}
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
+    for (int i = 0; i < 4; i++) { v += a * noise(p); p = r * p * 2.03; a *= 0.5; }
+    return v;
+  }
   void main() {
-    vec2 P = vWorld.xz * 0.0075;                                  // 4 støjceller pr. flise = 33 m pr. celle
-    float t = uTime * 0.0112;
-    // To opslag i alt (hvert opslag koster i software-WebGL). Første: forvrængning (R, G) og revnefelt (A),
-    // i en anden skala end pølene, så gentagelsen ikke ses. Revnerne forvrænges ikke (ellers ligner de marmor).
-    vec4 w = texture2D(uNoise, P * 0.71 + vec2(0.0, t * 0.5));
-    vec2 q = w.rg;
-    float c2 = w.a;
-    // km-skala: bugtende floder og skorpemarker (regnet i stedet for et tredje opslag)
-    float bias = 0.06 * sin(dot(vWorld.xz, vec2(0.0071, 0.0043)) + 2.5 * q.x);
-    vec2 pn = P + 0.42 * q + vec2(t * 0.6, -t * 0.4);
-    vec4 w2 = texture2D(uNoise, pn);                              // B: hovedfeltet (pøle), A: skorpens lyse/mørke flager
-    float n = w2.b;
-    float fn = fwidth(n), fc = fwidth(c2);                       // tærskler følger pixelens fodaftryk
-    float h = n + bias;
-    float heat = smoothstep(0.53 - 0.25 * fn, 0.82 + 0.25 * fn, h);            // varme, flydende pøle
-    float cw = 0.045 + 0.5 * fc;
-    float crack = (1.0 - smoothstep(0.0, cw, abs(c2 - 0.5))) * (0.045 / cw); // tynde glødende revner i skorpen
-    float rim = smoothstep(0.5 - 0.5 * fn, 0.53, h) * (1.0 - smoothstep(0.53, 0.56 + 0.5 * fn, h)); // glødende kant om hver pøl
-    float pulse = 0.85 + 0.15 * sin(uTime * 1.7 + n * 14.0);
-    vec3 crust = vec3(0.07, 0.016, 0.006) * (0.6 + 0.8 * w2.a);
-    vec3 hot = mix(vec3(1.0, 0.22, 0.02) * 1.6, vec3(1.0, 0.62, 0.16) * 2.6, smoothstep(0.725, 0.96, h));
-    vec3 col = mix(crust, hot * pulse, heat) + vec3(1.0, 0.3, 0.04) * (1.4 * crack + 0.5 * rim) * (1.0 - heat) * pulse;
+    vec2 p = vWorld.xz * 0.03;
+    float t = uTime * 0.045;
+    vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t * 0.8));
+    float n = fbm(p + 1.7 * q + vec2(t * 0.6, -t * 0.4));
+    float fn = fwidth(n);
+    float heat = smoothstep(0.5 - fn, 0.68 + fn, n);              // varme, flydende pøle
+    float c2 = fbm(p * 3.1 + q * 2.5 - t * 0.5);
+    // Tynde glødende revner i skorpen. Stregen bredes ud efter pixelens fodaftryk (og dæmpes tilsvarende),
+    // så den ikke flimrer i det fjerne.
+    float cw = 0.035 + fwidth(c2);
+    float crack = (1.0 - smoothstep(0.0, cw, abs(c2 - 0.5))) * (0.035 / cw);
+    float pulse = 0.8 + 0.2 * sin(uTime * 1.7 + n * 24.0);
+    float flake = noise(p * 7.0);
+    vec3 crust = vec3(0.07, 0.016, 0.006) * (0.6 + 0.8 * flake);
+    vec3 hot = mix(vec3(1.0, 0.22, 0.02) * 1.6, vec3(1.0, 0.62, 0.16) * 2.6, smoothstep(0.62, 0.78, n));
+    vec3 col = mix(crust, hot * pulse, heat);
+    col += vec3(1.0, 0.3, 0.04) * 1.4 * crack * (1.0 - heat) * pulse;
     // Langt væk er mønstret mindre end en pixel: brug gennemsnitsgløden
-    float lod = smoothstep(8.0, 32.0, length(fwidth(P)) * 256.0);
+    float lod = smoothstep(5.0, 20.0, length(fwidth(vWorld.xz)));
     col = mix(col, uLavaAvg, lod);
     vec3 V = normalize(vWorld - cameraPosition);
     if (uDetail > 0.5) { // blank skorpe: himlen spejler sig, og solen glimter (hældningen tages fra felterne)
-      vec3 N = normalize(vec3((c2 - 0.5) * 0.5, 1.0, (w2.a - 0.5) * 0.5));
+      vec3 N = normalize(vec3((c2 - 0.5) * 0.5, 1.0, (flake - 0.5) * 0.5));
       vec3 R = reflect(V, N);
       float k = 1.0 - max(dot(-V, N), 0.0), k2 = k * k;
       float F = 0.04 + 0.96 * k2 * k2 * k;                       // Schlick
       float g = max(1.0 - (1.0 - dot(R, uSunDir)) * 100.0, 0.0); // smal glimt-lap (≈ pow(·, 300))
-      float m = (1.0 - heat) * (1.0 - crack) * (1.0 - rim) * (1.0 - 0.6 * lod);
+      float m = (1.0 - heat) * (1.0 - crack) * (1.0 - 0.6 * lod);
       col += m * (F * mix(uHorizon, uTop, clamp(R.y, 0.0, 1.0)) * 0.08 + uSunColor * (g * g * g * 0.4));
     }
     // Plask, hvor løberen faldt i (lavaSplash)
@@ -1721,13 +1703,13 @@ const LAVA_FRAG = /* glsl */`
     #include <tonemapping_fragment>
     if (f > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, skyColor(V), f);
     #include <colorspace_fragment>
-    // Glødmaske (alfa = 1 − glød): revner, kanter, varme kerner og plasket
-    float glow = clamp(crack + rim * 0.6 + heat * smoothstep(0.75, 0.93, h), 0.0, 1.0) * uLavaBloom + min(splash, 1.0) * 0.6;
+    // Glødmaske (alfa = 1 − glød): revner, de varmeste kerner og plasket
+    float glow = clamp(crack + heat * smoothstep(0.64, 0.76, n), 0.0, 1.0) * (1.0 - lod) * uLavaBloom + min(splash, 1.0) * 0.6;
     gl_FragColor.a = 1.0 - clamp(glow, 0.0, 1.0) * (1.0 - f);
   }`;
 const lavaUniforms = {
   ...skyUniforms, // samme værdiobjekter som himlen: applyTheme opdaterer begge på én gang
-  uTime: { value: 0 }, uGlow: { value: 1 }, uNoise: { value: TEX.lavaNoise },
+  uTime: { value: 0 }, uGlow: { value: 1 },
   uDetail: { value: renderer.capabilities.isWebGL2 ? 1 : 0 },
   uLavaAvg: { value: new THREE.Vector3(0.21, 0.082, 0.026) }, // col's middelværdi som den ses på skærmen (gamma-rum, efter ACES), før uGlow
   uLavaFog: { value: new THREE.Vector2(160, 1500) },
@@ -1945,7 +1927,7 @@ function setCloudTheme(theme) {
   const clouds = theme.clouds ?? 1; // 0 = ingen skyer (fx i rummet)
   cloudUniforms.uColor.value.set(theme.cloud);
   cloudUniforms.uOpacity.value = clouds;
-  cloudUniforms.uUnder.value.copy(_lavaUnder).multiplyScalar(0.35 * theme.lavaGlow);
+  cloudUniforms.uUnder.value.copy(_lavaUnder).multiplyScalar(0.8 * theme.lavaGlow);
   cloudMesh.visible = clouds > 0.01;
 }
 
@@ -2138,7 +2120,7 @@ const POST_COMP = /* glsl */`
     c = c * uGain + uLift * (1.0 - c);
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
     float r = length(p) / length(vec2(uAspect, 1.0) * 0.5);
-    c *= 1.0 - uVig * smoothstep(0.35, 0.95, r);
+    c *= 1.0 - uVig * smoothstep(0.45, 1.05, r);
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -2245,11 +2227,12 @@ const post = (() => {
   }
   // Farvestemning ud fra temaet (eller temaets egen `grade`)
   function gradeFor(theme) {
-    if (theme.grade) return theme.grade;
-    if (theme.moon) return { name: 'nat', sat: 0.95, con: 1.08, lift: '#0c1430', liftK: 0.04, vig: 0.32 };
-    if ((theme.lavaGlow || 0) >= 1.4) return { name: 'vulkan', sat: 1.05, con: 1.08, vig: 0.35 };
-    if (theme.sunElev < 12) return { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.25 };
-    return { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
+    let g;
+    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26 };
+    else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
+    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
+    else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
+    return theme.grade ? Object.assign(g, theme.grade) : g; // temaets egne værdier vinder
   }
   const displayRGB = (hex, v) => { tmp.set(hex).convertLinearToSRGB(); return v.set(tmp.r, tmp.g, tmp.b); };
 
@@ -8925,6 +8908,7 @@ WORLD_KITS.sten = {
     top: '#060414', horizon: '#3a1a5a', bottom: '#2a0a2a', sunElev: 50, sunAz: 160, sunColor: '#b8a8ff', sunInt: 1.6,
     hemiSky: '#7a5ad8', hemiInt: 1.15, fog: '#1e1236', fogNear: 60, fogFar: 520, cloud: '#3a2a5a', clouds: 0.5, stars: 0.4,
     stone: '#a8a0c0', exposure: 1.28, lavaGlow: 1.3,
+    grade: { bloom: 1.9, sat: 1.1, vig: 0.24 },
   };
 
   window.SKYHOJ_KITS.neoncity = {
@@ -8982,6 +8966,7 @@ WORLD_KITS.sten = {
         cracked: L.std({ map: crackTex, roughness: 0.6, emissive: '#ff3ab8', emissiveMap: crackTex, emissiveIntensity: 0.8 }),
         neon: NEON.map((c) => L.std({ color: c, emissive: c, emissiveIntensity: 2.4, roughness: 0.3 })),
       };
+      ctx.glowMask(M.building, 0.55); // de oplyste vinduer gløder (de mørke facader bidrager næsten intet)
       const variantOf = (p) => p.v || (p.type === 'start' ? 'helipad' : p.type === 'finish' ? 'billboard' : p.type === 'crumble' ? 'crumble'
         : p.move && p.move.axis[1] < 0.5 ? (p.d >= 8 || p.w >= 8 ? 'bus' : 'car') : p.shape === 'cyl' ? 'helipad' : Math.min(p.w, p.d) < 3 ? 'sign' : 'roof');
       // Neonkant langs toppen (ligger på siden, lige under kanten)
@@ -9096,7 +9081,8 @@ WORLD_KITS.sten = {
   window.SKYHOJ_THEMES.volcano = {
     top: '#1c1416', horizon: '#c4512a', bottom: '#5a1e14', sunElev: 22, sunAz: -40, sunColor: '#ffb27a', sunInt: 2.2,
     hemiSky: '#b08070', hemiInt: 0.95, fog: '#5c2c22', fogNear: 60, fogFar: 520, cloud: '#6b4a44', clouds: 0.75, stars: 0,
-    stone: '#9a8a84', exposure: 1.12, lavaGlow: 1.7,
+    stone: '#9a8a84', exposure: 1.12, lavaGlow: 1.7, envLava: 0.9,
+    grade: { lavaBloom: 0.18 },
   };
 
   window.SKYHOJ_KITS.volcano = {

@@ -270,31 +270,6 @@ function buildTextures() {
     TEX.glow = toTexture(c, { repeat: false });
   }
 
-  // --- Lavastøj (tilbar, med mipmaps): R, G = forvrængning, B = hovedfelt (pøle), A = revner ---
-  // Hver kanal strækkes til 0..255. En DataTexture, ikke canvas: canvas præmultiplicerer alfa og ødelægger RGB.
-  {
-    const N = 256, rng = mulberry32(911);
-    const ch = [tileNoise(N, 4, 4, rng), tileNoise(N, 4, 4, rng), tileNoise(N, 4, 5, rng), tileNoise(N, 17, 4, rng)];
-    const data = new Uint8Array(N * N * 4);
-    ch.forEach((a, c) => {
-      let lo = 1, hi = 0;
-      for (let i = 0; i < a.length; i++) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; }
-      const k = 255 / (hi - lo);
-      for (let i = 0; i < a.length; i++) data[i * 4 + c] = Math.round((a[i] - lo) * k);
-    });
-    const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    // Nærmeste mip-niveau og ingen anisotropi: hvert ekstra texel koster meget i software-WebGL (testene),
-    // og i det fjerne blandes lavaen alligevel over i sin middelfarve og himlen
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapNearestFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = 1;
-    t.colorSpace = THREE.NoColorSpace;
-    t.needsUpdate = true;
-    TEX.lavaNoise = t;
-  }
-
   // --- Rund skygge under spilleren (landingsindikator) ---
   {
     const c = makeCanvas(128), g = c.getContext('2d');

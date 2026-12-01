@@ -174,7 +174,7 @@ const POST_COMP = /* glsl */`
     c = c * uGain + uLift * (1.0 - c);
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
     float r = length(p) / length(vec2(uAspect, 1.0) * 0.5);
-    c *= 1.0 - uVig * smoothstep(0.35, 0.95, r);
+    c *= 1.0 - uVig * smoothstep(0.45, 1.05, r);
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -281,11 +281,12 @@ const post = (() => {
   }
   // Farvestemning ud fra temaet (eller temaets egen `grade`)
   function gradeFor(theme) {
-    if (theme.grade) return theme.grade;
-    if (theme.moon) return { name: 'nat', sat: 0.95, con: 1.08, lift: '#0c1430', liftK: 0.04, vig: 0.32 };
-    if ((theme.lavaGlow || 0) >= 1.4) return { name: 'vulkan', sat: 1.05, con: 1.08, vig: 0.35 };
-    if (theme.sunElev < 12) return { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.25 };
-    return { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
+    let g;
+    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26 };
+    else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
+    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
+    else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
+    return theme.grade ? Object.assign(g, theme.grade) : g; // temaets egne værdier vinder
   }
   const displayRGB = (hex, v) => { tmp.set(hex).convertLinearToSRGB(); return v.set(tmp.r, tmp.g, tmp.b); };
 

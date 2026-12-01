@@ -12,6 +12,7 @@
     top: '#060414', horizon: '#3a1a5a', bottom: '#2a0a2a', sunElev: 50, sunAz: 160, sunColor: '#b8a8ff', sunInt: 1.6,
     hemiSky: '#7a5ad8', hemiInt: 1.15, fog: '#1e1236', fogNear: 60, fogFar: 520, cloud: '#3a2a5a', clouds: 0.5, stars: 0.4,
     stone: '#a8a0c0', exposure: 1.28, lavaGlow: 1.3,
+    grade: { bloom: 1.9, sat: 1.1, vig: 0.24 },
   };
 
   window.SKYHOJ_KITS.neoncity = {
@@ -69,6 +70,7 @@
         cracked: L.std({ map: crackTex, roughness: 0.6, emissive: '#ff3ab8', emissiveMap: crackTex, emissiveIntensity: 0.8 }),
         neon: NEON.map((c) => L.std({ color: c, emissive: c, emissiveIntensity: 2.4, roughness: 0.3 })),
       };
+      ctx.glowMask(M.building, 0.55); // de oplyste vinduer gløder (de mørke facader bidrager næsten intet)
       const variantOf = (p) => p.v || (p.type === 'start' ? 'helipad' : p.type === 'finish' ? 'billboard' : p.type === 'crumble' ? 'crumble'
         : p.move && p.move.axis[1] < 0.5 ? (p.d >= 8 || p.w >= 8 ? 'bus' : 'car') : p.shape === 'cyl' ? 'helipad' : Math.min(p.w, p.d) < 3 ? 'sign' : 'roof');
       // Neonkant langs toppen (ligger på siden, lige under kanten)
