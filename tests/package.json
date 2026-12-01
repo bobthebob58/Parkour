@@ -9,10 +9,10 @@
     "efterbehandling": "POST=2 node run.js efterbehandling.js",
     "test": "node run.js alle-baner.js && node run.js e2e.js && TOUCH=telefon node run.js beroering.js",
     "bot": "node run.js bot.js",
-    "billeder": "node run.js levels.js",
-    "skaerme": "node run.js skaerme.js",
-    "verden": "node run.js preview-kit.js",
-    "figur": "node run.js preview-char.js",
+    "billeder": "POST=${POST:-2} node run.js levels.js",
+    "skaerme": "POST=${POST:-2} node run.js skaerme.js",
+    "verden": "POST=${POST:-2} node run.js preview-kit.js",
+    "figur": "POST=${POST:-2} node run.js preview-char.js",
     "maal": "node run.js measure.js"
   },
   "devDependencies": {

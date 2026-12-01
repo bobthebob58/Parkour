@@ -17,8 +17,10 @@
 //   sRGB-tal, mens scenen tegnes i rtScene, og den rigtige farve tilbage bagefter.
 //   (Rydningsfarven går samme vej (15023), men den er sort, og himlen dækker alt.)
 //
-// Glødmasken: alfa 1 = ingen glød, alfa 1 − g = glød g. Lærredet har ingen alfakanal (alpha: false),
-// så på trin 0 gør masken ingenting.
+// Glødmasken: alfa 1 = ingen glød, alfa 1 − g = glød g. three r160 laver altid konteksten med alpha: true
+// (28634) og efterligner alpha: false ved at rydde med alfa 1, så på trin 0 (direkte til lærredet) sættes
+// lærredets alfa tilbage til 1 efter scenen (opaqueCanvas) – ellers skinner siden igennem gløden.
+// På trin 1-2 skriver sammensætningen selv alfa 1.
 // - Standard/Physical: emissiv stråling over CFG.post.emissiveThr gløder (rettelse efter fog_fragment,
 //   så tågen også slukker gløden); glowMask(m, k) giver et materiale en fast glød.
 // - glowBlend(m): additive og gennemsigtige materialer trækker alfa² fra masken (farven tegnes som før).
@@ -214,6 +216,15 @@ const post = (() => {
     renderer.setRenderTarget(target);
     renderer.render(quadScene, quadCam);
   }
+  // Lærredets alfa = 1 overalt (maskeret rydning af kun alfakanalen); three's gemte farvemaske og
+  // rydningsfarve nulstilles bagefter, så de sættes igen ved næste brug
+  function opaqueCanvas() {
+    gl.colorMask(false, false, false, true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.colorMask(true, true, true, true);
+    renderer.state.buffers.color.reset();
+  }
   function disposeBloom() {
     for (const rt of bloomRT) rt.dispose();
     bloomRT.length = 0;
@@ -284,7 +295,7 @@ const post = (() => {
 
     render() {
       renderer.info.reset();
-      if (this.tier === 0) { renderer.render(scene, camera); return; }
+      if (this.tier === 0) { renderer.render(scene, camera); opaqueCanvas(); return; }
       const bloom = this.tier >= 2;
       syncTargets(bloom);
       if (!checked) gl.getError(); // tøm fejlkøen før det første billede gennem målene
