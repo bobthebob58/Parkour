@@ -12628,7 +12628,9 @@ const fx = (() => {
   group.add(pillarMesh);
   const pillar = { t: 0, life: 1.4, r: 1, alpha: 0.7 };
 
-  const lite = () => touch.active && quality.pr < 1;
+  // Let udgave (ingen lyssøjle, højst 4 ringe): sat af kvalitetsregulatoren, eller på touch med lav opløsning
+  let liteOn = false;
+  const lite = () => liteOn || (touch.active && quality.pr < 1);
   const oldest = (arr, ok) => {
     let best = arr[0], bk = -1;
     for (const o of arr) if (ok(o) && o.t / o.life > bk) { bk = o.t / o.life; best = o; }
@@ -12639,6 +12641,7 @@ const fx = (() => {
   return {
     group,
     get lite() { return lite(); },
+    set lite(on) { liteOn = !!on; },
 
     // Ring, der udvider sig fra r0 til r1 (vandret som standard; n = ringens normal)
     ring(x, y, z, { color = '#ffffff', r0 = 0.5, r1 = 2, life = 0.4, thick = 0.2, alpha = 1, nx = 0, ny = 1, nz = 0, dy = 0 } = {}) {
