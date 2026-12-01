@@ -67,15 +67,6 @@ function updateCamera(dt) {
   const k = input.keys;
   stepCamSprings(dt);
   updateFov(dt);
-  // Død: kameraet bliver hængende i luften og drejer blødt ned mod plasket i lavaen
-  if (game.state === 'dead') {
-    _deathAt.set(player.deathPos.x, CFG.lavaY, player.deathPos.z);
-    cam.deathLook.lerp(_deathAt, 1 - Math.exp(-4 * dt));
-    camera.lookAt(cam.deathLook);
-    cam.roll = 0;
-    applyShake(dt);
-    return;
-  }
   if (game.state === 'playing') {
     if (k.KeyQ) cam.yaw += 2.2 * dt;
     if (k.KeyE) cam.yaw -= 2.2 * dt;
@@ -100,7 +91,12 @@ function updateCamera(dt) {
   cam.curDist = want < cam.curDist ? want : damp(cam.curDist, want, 4, dt);
   camera.position.copy(cam.target).addScaledVector(_camDir, cam.curDist);
   camera.position.y += cam.dipY;
-  camera.lookAt(cam.target.x, cam.target.y + cam.dipY * 0.4, cam.target.z);
+  if (game.state === 'dead') {
+    // Død: kameraet standser over lavaen (målet holdes mindst 9 m oppe) og drejer blødt ned mod plasket
+    _deathAt.set(player.deathPos.x, CFG.lavaY, player.deathPos.z);
+    cam.deathLook.lerp(_deathAt, 1 - Math.exp(-4 * dt));
+    camera.lookAt(cam.deathLook);
+  } else camera.lookAt(cam.target.x, cam.target.y + cam.dipY * 0.4, cam.target.z);
   // Let hældning: ind i svinget på skateboardet og med svinget i rebet
   const J = CFG.camera.juice, v = player.body.velocity, sk = player.skate;
   let rollT = 0;

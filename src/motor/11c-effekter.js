@@ -118,7 +118,7 @@ const fx = (() => {
       f.sprite.visible = true;
     },
 
-    pillar(x, y, z, { color = '#5dff9b', r = 1, life = 1.4, alpha = 0.7 } = {}) {
+    pillar(x, y, z, { color = '#5dff9b', r = 1, life = 1.4, alpha = 0.5 } = {}) {
       if (debug.quiet || lite()) return;
       Object.assign(pillar, { t: 0, life, r, alpha });
       pillarMat.uniforms.uColor.value.set(color);
