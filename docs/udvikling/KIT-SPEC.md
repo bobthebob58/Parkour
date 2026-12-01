@@ -45,7 +45,24 @@ light, keep 1.6–3.4), `hemiSky, hemiInt`, `fog, fogNear, fogFar` (keep fogFar 
 `stars` (0..1), `moon` (bool), `stone` (tint of the shared stone material), `exposure` (0.95–1.3),
 `lavaGlow` (0.8–1.7). Match the level's sky description from your brief. Extra sky dressing
 (aurora, planets, nebula, sun halo, lightning…) goes in `decor()` with `fog: false`,
-`depthWrite: false` materials placed 600–1800 m away (camera far plane is 2600).
+`transparent: true, depthWrite: false` materials placed 600–1800 m away (camera far plane is 2600).
+The sky dome is drawn last among the opaque objects, so an opaque material with `depthWrite: false`
+gets painted over by the sky: sky dressing that skips depth writes must be `transparent`.
+
+How a world is lit: the sun (`sunColor`, `sunInt`, with shadows), a weak hemisphere fill
+(`hemiSky` × `hemiInt` × `CFG.light.hemi`; its ground colour is a dark lava red × `lavaGlow`) and the
+environment map baked from the sky per level. The environment's lower half is the glowing lava sea seen
+through the cloud deck, so undersides and down-facing sides are lit dark and warm from below, and glossy
+materials reflect the lava. There is no separate lava light. Optional fields for this (defaults in brackets):
+- `haze` (0–1, [0.28]): strength of the warm heat-haze band where the lava sea meets the sky. It is scaled
+  by `lavaGlow` and fades out by itself under a bright `horizon`, so it mainly shows in dusk, night,
+  storm and volcanic worlds.
+- `envLava` (0–1, [0.75]): how much of the environment's lower half is lava rather than `bottom`.
+  Lower it if undersides get too orange; raise it for a stronger underglow.
+- `envInt` ([`CFG.light.env`]): brightness of the whole environment map (ambient fill and reflections).
+  Raise it a little (≈ +0.1) if a dark world looks muddy in the shadows; lower it if a pale world looks flat.
+- `grade` (object, optional): colour mood for the post pipeline (07c), e.g. `{ sat, con, lift, gain, vig,
+  lavaBloom }`; without it a mood is derived from the theme.
 
 ## Platforms: `platform(p)` → THREE.Object3D
 

@@ -78,7 +78,7 @@ const CFG = {
   // Solens skyggekort: halv bredde (m) og hvor langt foran spilleren det centreres
   shadow: { ahead: 9, half: 34, halfTouch: 26, aheadTouch: 7 },
   // Lys: miljøkortets og himmellysets styrke
-  light: { env: 0.75, hemi: 0.8 },
+  light: { env: 0.8, hemi: 1.0 },
 };
 
 const SHOP_ITEMS = [
