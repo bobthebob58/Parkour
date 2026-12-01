@@ -145,7 +145,7 @@ creatures, weather, sky dressing. Rules:
 `rockGeometry(radius,depth,seed)` (downward rock cone), `makeCanvas(w,h)`, `toTexture(canvas,{srgb,repeat})`,
 `paintPixels(size, fn)`, `tileNoise`, `textTexture`, `fwdVec(h)`, `rightVec(h)`, `theme`, `levelIndex`,
 `levelName`, `track(obj)` (register geometry/material/texture for disposal), `clearOfCourse`,
-`freeBelow`, `lavaY`.
+`freeBelow`, `lavaY`, `glowMask(material, k)` (see the material rules below).
 
 GPU memory: everything you create must be either attached to the returned objects or passed through
 `ctx.track()`. Create materials/textures **inside `create()`** (cache them per level there; share
