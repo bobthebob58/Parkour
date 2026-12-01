@@ -2,17 +2,19 @@
    10. BANEOBJEKTER I DRIFT
    ===================================================================== */
 const PORTAL_FRAG = /* glsl */`
-  uniform float uTime; uniform vec3 uColA; uniform vec3 uColB;
+  uniform float uTime; uniform float uSwirl; uniform float uBoost; uniform vec3 uColA; uniform vec3 uColB;
   varying vec2 vUv;
   void main() {
     vec2 c = vUv - 0.5;
     float r = length(c) * 2.0;
     float a = atan(c.y, c.x);
-    float sw = sin(a * 5.0 + r * 11.0 - uTime * 4.5) * 0.5 + 0.5;
+    float sw = sin(a * 5.0 + r * 11.0 - uSwirl) * 0.5 + 0.5;   // uSwirl løber hurtigere, når portalen suger
     float sw2 = sin(a * 3.0 - r * 7.0 + uTime * 3.0) * 0.5 + 0.5;
     vec3 col = mix(uColA, uColB, sw * 0.7 + sw2 * 0.3) * (0.45 + 0.75 * (1.0 - r));
     col += vec3(0.9, 0.95, 1.0) * pow(1.0 - r, 6.0) * 0.6;
     float alpha = smoothstep(1.0, 0.82, r) * (0.35 + 0.4 * sw);
+    col *= 1.0 + uBoost * 2.5;
+    alpha = min(1.0, alpha + uBoost * 0.5);
     gl_FragColor = vec4(col, alpha);
   }`;
 
@@ -390,6 +392,8 @@ class Level {
     dot.position.y = d.h / 2 + 0.012;
     plat.mesh.add(ring, dot);
     plat.cpMat = mat;
+    plat.cpR = R;
+    (this.cpPlats || (this.cpPlats = [])).push(plat);
   }
 
   setCheckpoint(plat) {
@@ -457,7 +461,7 @@ class Level {
     }
     group.add(arcs);
     const diskMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uColA: { value: new THREE.Color('#2bb8ff') }, uColB: { value: new THREE.Color('#c86bff') } },
+      uniforms: { uTime: { value: 0 }, uSwirl: { value: 0 }, uBoost: { value: 0 }, uColA: { value: new THREE.Color('#2bb8ff') }, uColB: { value: new THREE.Color('#c86bff') } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: PORTAL_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -498,7 +502,8 @@ class Level {
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(p.x, p.top + 0.02, p.z);
     this.group.add(floor);
-    this.portal = { group, ring, arcs, disk, diskMat, sparks, glow, light, floor, center: new THREE.Vector3(p.x, p.top + R + 0.35, p.z), top: p.top };
+    this.portal = { group, ring, arcs, disk, diskMat, sparks, glow, light, floor, center: new THREE.Vector3(p.x, p.top + R + 0.35, p.z), top: p.top,
+      boost: 0, swirl: 0, spin: 0, sparkAcc: 0 };
   }
 
   get spawn() {
@@ -708,11 +713,19 @@ class Level {
       a.mesh.scale.setScalar(pulse * (1 + a.highlight * 0.35));
       a.glow.material.opacity = 0.65 + a.highlight * 0.35;
     }
+    // Kontrolpunkter: de uopnåede "ånder" blødt, det aktive pulserer
+    if (this.cpPlats) for (let i = 0; i < this.cpPlats.length; i++) {
+      const plat = this.cpPlats[i];
+      plat.cpMat.opacity = plat === this.checkpoint ? 0.8 + 0.15 * Math.sin(elapsed * 5) : 0.55 + 0.2 * Math.sin(elapsed * 2.4 + i);
+    }
+    // Mønter tæt på kameraet glimter en gang imellem (genbruger partiklernes tegnekald)
+    const glints = !debug.freeze && !debug.quiet, cp = camera.position;
     for (const c of this.coins) {
       if (c.collected) {
-        if (c.mesh.visible) {
-          c.pop = (c.pop || 0) + dt * 5;
-          c.mesh.scale.setScalar(Math.max(0, 1 - c.pop));
+        if (c.mesh.visible) { // "pop": svulmer op, snurrer og forsvinder
+          c.pop = (c.pop || 0) + dt * 4;
+          c.mesh.scale.setScalar(c.pop < 0.25 ? 1 + c.pop * 1.8 : Math.max(0, 1.45 * (1 - (c.pop - 0.25) / 0.75)));
+          c.mesh.rotation.y += dt * 25;
           c.mesh.position.y += dt * 4;
           if (c.pop >= 1) c.mesh.visible = false;
         }
@@ -728,16 +741,40 @@ class Level {
       c.mesh.position.copy(c.pos);
       c.mesh.position.y += Math.sin(elapsed * 2.2 + c.spin) * 0.12;
       c.mesh.rotation.y = elapsed * 2.4 + c.spin;
+      if (glints && Math.random() < dt * 0.5 && c.mesh.position.distanceToSquared(cp) < 1600) {
+        const a = Math.random() * Math.PI * 2, ry = c.mesh.rotation.y, q = Math.cos(a) * 0.42;
+        const m = c.mesh.position;
+        particles.emit(m.x + Math.cos(ry) * q, m.y + Math.sin(a) * 0.42, m.z - Math.sin(ry) * q, 0, 0.6, 0, '#fff3c4', 0.2, 0.3, 0, 0);
+      }
     }
     if (this.portal) {
       const P = this.portal;
+      // Sug: lidt forventning inden for 8 m, fuld kraft mens løberen trækkes ind
+      const inP = game.state === 'portal', pb = player.body.position;
+      const near = (pb.x - P.center.x) ** 2 + (pb.y - P.center.y) ** 2 + (pb.z - P.center.z) ** 2 < 64;
+      const want = inP ? clamp(1 - game.portalTimer / 0.75, 0, 1) : near && game.state === 'playing' ? 0.2 : 0;
+      P.boost = inP ? Math.max(want, P.boost) : damp(P.boost, want, 4, dt);
+      const bo = P.boost;
+      P.swirl += dt * (4.5 + bo * 9);
+      P.spin += dt * (1.2 + bo * 8);
       P.diskMat.uniforms.uTime.value = elapsed;
-      P.arcs.rotation.z = elapsed * 1.2;
+      P.diskMat.uniforms.uSwirl.value = P.swirl;
+      P.diskMat.uniforms.uBoost.value = bo;
+      P.arcs.rotation.z = P.spin;
       P.ring.rotation.z = -elapsed * 0.4;
-      P.sparks.rotation.z = elapsed * 0.7;
-      const pulse = 1 + Math.sin(elapsed * 3) * 0.05;
+      P.sparks.rotation.z = elapsed * 0.7 + P.spin * 0.5;
+      const pulse = (1 + Math.sin(elapsed * 3) * 0.05) * (1 + bo * 0.8);
       P.glow.scale.set(8 * pulse, 8 * pulse, 1);
-      P.light.intensity = 36 + Math.sin(elapsed * 5) * 8;
+      P.light.intensity = 36 + Math.sin(elapsed * 5) * 8 + bo * 60;
+      // gnister, der trækkes ind mod midten (antal pr. sekund, ikke pr. billede)
+      if (inP && !debug.quiet) {
+        P.sparkAcc = Math.min(P.sparkAcc + dt * 150, 30);
+        for (; P.sparkAcc >= 1; P.sparkAcc--) {
+          const a = Math.random() * Math.PI * 2, r = 2.8 + Math.random();
+          _v3a.set(Math.cos(a) * r, Math.sin(a) * r, 0).applyQuaternion(P.group.quaternion).add(P.center);
+          particles.emit(_v3a.x, _v3a.y, _v3a.z, (P.center.x - _v3a.x) / 0.35, (P.center.y - _v3a.y) / 0.35, (P.center.z - _v3a.z) / 0.35, '#bff3ff', 0.22, 0.35, 0, 0);
+        }
+      } else P.sparkAcc = 0;
     }
     if (this.kit.update) this.kit.update(dt, elapsed);
   }

@@ -138,6 +138,7 @@ function releaseRope(jump) {
     const v = player.body.velocity;
     v.y = Math.max(v.y, 0) + CFG.rope.releaseBoost;
     audio.play('jump');
+    camKick({ fov: 3 });
   }
 }
 

@@ -9207,17 +9207,19 @@ WORLD_KITS.sten = {
    10. BANEOBJEKTER I DRIFT
    ===================================================================== */
 const PORTAL_FRAG = /* glsl */`
-  uniform float uTime; uniform vec3 uColA; uniform vec3 uColB;
+  uniform float uTime; uniform float uSwirl; uniform float uBoost; uniform vec3 uColA; uniform vec3 uColB;
   varying vec2 vUv;
   void main() {
     vec2 c = vUv - 0.5;
     float r = length(c) * 2.0;
     float a = atan(c.y, c.x);
-    float sw = sin(a * 5.0 + r * 11.0 - uTime * 4.5) * 0.5 + 0.5;
+    float sw = sin(a * 5.0 + r * 11.0 - uSwirl) * 0.5 + 0.5;   // uSwirl løber hurtigere, når portalen suger
     float sw2 = sin(a * 3.0 - r * 7.0 + uTime * 3.0) * 0.5 + 0.5;
     vec3 col = mix(uColA, uColB, sw * 0.7 + sw2 * 0.3) * (0.45 + 0.75 * (1.0 - r));
     col += vec3(0.9, 0.95, 1.0) * pow(1.0 - r, 6.0) * 0.6;
     float alpha = smoothstep(1.0, 0.82, r) * (0.35 + 0.4 * sw);
+    col *= 1.0 + uBoost * 2.5;
+    alpha = min(1.0, alpha + uBoost * 0.5);
     gl_FragColor = vec4(col, alpha);
   }`;
 
@@ -9595,6 +9597,8 @@ class Level {
     dot.position.y = d.h / 2 + 0.012;
     plat.mesh.add(ring, dot);
     plat.cpMat = mat;
+    plat.cpR = R;
+    (this.cpPlats || (this.cpPlats = [])).push(plat);
   }
 
   setCheckpoint(plat) {
@@ -9662,7 +9666,7 @@ class Level {
     }
     group.add(arcs);
     const diskMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uColA: { value: new THREE.Color('#2bb8ff') }, uColB: { value: new THREE.Color('#c86bff') } },
+      uniforms: { uTime: { value: 0 }, uSwirl: { value: 0 }, uBoost: { value: 0 }, uColA: { value: new THREE.Color('#2bb8ff') }, uColB: { value: new THREE.Color('#c86bff') } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: PORTAL_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -9703,7 +9707,8 @@ class Level {
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(p.x, p.top + 0.02, p.z);
     this.group.add(floor);
-    this.portal = { group, ring, arcs, disk, diskMat, sparks, glow, light, floor, center: new THREE.Vector3(p.x, p.top + R + 0.35, p.z), top: p.top };
+    this.portal = { group, ring, arcs, disk, diskMat, sparks, glow, light, floor, center: new THREE.Vector3(p.x, p.top + R + 0.35, p.z), top: p.top,
+      boost: 0, swirl: 0, spin: 0, sparkAcc: 0 };
   }
 
   get spawn() {
@@ -9913,11 +9918,19 @@ class Level {
       a.mesh.scale.setScalar(pulse * (1 + a.highlight * 0.35));
       a.glow.material.opacity = 0.65 + a.highlight * 0.35;
     }
+    // Kontrolpunkter: de uopnåede "ånder" blødt, det aktive pulserer
+    if (this.cpPlats) for (let i = 0; i < this.cpPlats.length; i++) {
+      const plat = this.cpPlats[i];
+      plat.cpMat.opacity = plat === this.checkpoint ? 0.8 + 0.15 * Math.sin(elapsed * 5) : 0.55 + 0.2 * Math.sin(elapsed * 2.4 + i);
+    }
+    // Mønter tæt på kameraet glimter en gang imellem (genbruger partiklernes tegnekald)
+    const glints = !debug.freeze && !debug.quiet, cp = camera.position;
     for (const c of this.coins) {
       if (c.collected) {
-        if (c.mesh.visible) {
-          c.pop = (c.pop || 0) + dt * 5;
-          c.mesh.scale.setScalar(Math.max(0, 1 - c.pop));
+        if (c.mesh.visible) { // "pop": svulmer op, snurrer og forsvinder
+          c.pop = (c.pop || 0) + dt * 4;
+          c.mesh.scale.setScalar(c.pop < 0.25 ? 1 + c.pop * 1.8 : Math.max(0, 1.45 * (1 - (c.pop - 0.25) / 0.75)));
+          c.mesh.rotation.y += dt * 25;
           c.mesh.position.y += dt * 4;
           if (c.pop >= 1) c.mesh.visible = false;
         }
@@ -9933,16 +9946,40 @@ class Level {
       c.mesh.position.copy(c.pos);
       c.mesh.position.y += Math.sin(elapsed * 2.2 + c.spin) * 0.12;
       c.mesh.rotation.y = elapsed * 2.4 + c.spin;
+      if (glints && Math.random() < dt * 0.5 && c.mesh.position.distanceToSquared(cp) < 1600) {
+        const a = Math.random() * Math.PI * 2, ry = c.mesh.rotation.y, q = Math.cos(a) * 0.42;
+        const m = c.mesh.position;
+        particles.emit(m.x + Math.cos(ry) * q, m.y + Math.sin(a) * 0.42, m.z - Math.sin(ry) * q, 0, 0.6, 0, '#fff3c4', 0.2, 0.3, 0, 0);
+      }
     }
     if (this.portal) {
       const P = this.portal;
+      // Sug: lidt forventning inden for 8 m, fuld kraft mens løberen trækkes ind
+      const inP = game.state === 'portal', pb = player.body.position;
+      const near = (pb.x - P.center.x) ** 2 + (pb.y - P.center.y) ** 2 + (pb.z - P.center.z) ** 2 < 64;
+      const want = inP ? clamp(1 - game.portalTimer / 0.75, 0, 1) : near && game.state === 'playing' ? 0.2 : 0;
+      P.boost = inP ? Math.max(want, P.boost) : damp(P.boost, want, 4, dt);
+      const bo = P.boost;
+      P.swirl += dt * (4.5 + bo * 9);
+      P.spin += dt * (1.2 + bo * 8);
       P.diskMat.uniforms.uTime.value = elapsed;
-      P.arcs.rotation.z = elapsed * 1.2;
+      P.diskMat.uniforms.uSwirl.value = P.swirl;
+      P.diskMat.uniforms.uBoost.value = bo;
+      P.arcs.rotation.z = P.spin;
       P.ring.rotation.z = -elapsed * 0.4;
-      P.sparks.rotation.z = elapsed * 0.7;
-      const pulse = 1 + Math.sin(elapsed * 3) * 0.05;
+      P.sparks.rotation.z = elapsed * 0.7 + P.spin * 0.5;
+      const pulse = (1 + Math.sin(elapsed * 3) * 0.05) * (1 + bo * 0.8);
       P.glow.scale.set(8 * pulse, 8 * pulse, 1);
-      P.light.intensity = 36 + Math.sin(elapsed * 5) * 8;
+      P.light.intensity = 36 + Math.sin(elapsed * 5) * 8 + bo * 60;
+      // gnister, der trækkes ind mod midten (antal pr. sekund, ikke pr. billede)
+      if (inP && !debug.quiet) {
+        P.sparkAcc = Math.min(P.sparkAcc + dt * 150, 30);
+        for (; P.sparkAcc >= 1; P.sparkAcc--) {
+          const a = Math.random() * Math.PI * 2, r = 2.8 + Math.random();
+          _v3a.set(Math.cos(a) * r, Math.sin(a) * r, 0).applyQuaternion(P.group.quaternion).add(P.center);
+          particles.emit(_v3a.x, _v3a.y, _v3a.z, (P.center.x - _v3a.x) / 0.35, (P.center.y - _v3a.y) / 0.35, (P.center.z - _v3a.z) / 0.35, '#bff3ff', 0.22, 0.35, 0, 0);
+        }
+      } else P.sparkAcc = 0;
     }
     if (this.kit.update) this.kit.update(dt, elapsed);
   }
@@ -11223,7 +11260,22 @@ function respawnPlayer() {
   player.groundVel.set(0, 0, 0);
   player.facing = -level.data.startHeading;
   player.model.root.visible = true;
+  player.model.root.scale.setScalar(1);
+  player.appear = 1;
+  player.portalSpin = 0;
   cam.target.set(s.x, s.y + CFG.camera.height - CFG.player.radius, s.z);
+}
+
+// Løberen "materialiserer" sig ved genstart: vokser frem med et lille hop, omgivet af en grøn spiral
+function appearPlayer() {
+  player.appear = 0;
+  player.model.root.scale.setScalar(0.01);
+  const p = player.body.position, feet = p.y - CFG.player.radius;
+  for (let i = 0; i < 20; i++) {
+    const a = i * 0.6, ca = Math.cos(a), sa = Math.sin(a);
+    particles.emit(p.x + ca * 0.7, feet + (i / 19) * 2, p.z + sa * 0.7, -sa * 2.2, 1.2, ca * 2.2, '#5dff9b', 0.24, 0.5, 0, 1);
+  }
+  fx.ring(p.x, feet + 2.4, p.z, { color: '#5dff9b', r0: 1.0, r1: 0.7, life: 0.3, thick: 0.25, alpha: 0.8, dy: -8 });
 }
 
 // Ønsket bevægelsesretning ud fra WASD (eller touch-joysticket) og kameraets retning
@@ -11337,6 +11389,8 @@ function doubleJump(w) {
     const a = (i / 18) * Math.PI * 2;
     particles.emit(p.x, p.y - 0.3, p.z, Math.cos(a) * 4, -0.5, Math.sin(a) * 4, '#dff4ff', 0.28, 0.45, 0, 3);
   }
+  fx.ring(p.x, p.y - CFG.player.radius, p.z, { color: '#dff4ff', r0: 0.4, r1: 2.6, life: 0.35, thick: 0.18, alpha: 0.8 });
+  camKick({ fov: 3 });
 }
 
 // Opvind fra ventiler og vindsøjler: løfter, til man svæver i toppen
@@ -11469,6 +11523,9 @@ function startHang(c) {
   audio.play('grab');
   const F = hangFrame(player.hang);
   particles.burst(F.hx, F.hy + 0.05, F.hz, 6, { color: abilities.chalkActive > 0 ? '#ffffff' : '#cfc6b8', speed: 1.2, up: 0.4, size: 0.18, life: 0.5, grav: 2 });
+  fx.flash(F.hx, F.hy + 0.05, F.hz, { color: abilities.chalkActive > 0 ? '#ffffff' : '#ffe2a8', size: 1.1, life: 0.15 });
+  if (c.kind === 'ledge') fx.ring(F.hx + F.nx * 0.03, F.hy - 0.05, F.hz + F.nz * 0.03, { color: '#fff1d6', r0: 0.2, r1: 0.9, life: 0.25, thick: 0.3, alpha: 0.5, nx: F.nx, ny: 0, nz: F.nz });
+  camKick({ dip: -0.6 });
   if (c.kind === 'bar' && player.hints.bar < 2) { player.hints.bar++; toast(T.toastBarHint, 'gold', 3400); }
   if (c.kind === 'zip' && !player.hints.zip) { player.hints.zip = 1; toast(T.toastZipHint, 'gold', 3000); audio.play('zip'); }
   if (c.kind === 'ledge' && player.hints.grab < 2) { player.hints.grab++; toast(T.toastGrabHint, 'gold', 3400); }
@@ -11665,7 +11722,12 @@ function skateControl(dt) {
     const plat = player.groundPlat;
     if (plat && plat.type === 'boost' && along < plat.def.boost) {
       along = plat.def.boost;
-      if (sk.boostT <= 0) { sk.boostT = 0.6; audio.play('boost'); particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 16, { color: '#7dfcff', speed: 4, up: 0.3, size: 0.3, life: 0.5, grav: 0 }); }
+      if (sk.boostT <= 0) {
+        sk.boostT = 0.6; audio.play('boost');
+        particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 16, { color: '#7dfcff', speed: 4, up: 0.3, size: 0.3, life: 0.5, grav: 0 });
+        fx.ring(b.position.x, b.position.y - CFG.player.radius + 0.04, b.position.z, { color: '#7dfcff', r0: 0.6, r1: 3, life: 0.45, alpha: 0.6 });
+        camKick({ fov: 5 });
+      }
     }
     const kd = Math.exp(-S.lateral * dt);
     lx *= kd; lz *= kd;
@@ -11777,6 +11839,9 @@ function postStep(dt, playing) {
       toast(T.toastCheckpoint, 'gold', 2600);
       audio.play('buy');
       particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 24, { color: '#5dff9b', speed: 4, up: 1.2, size: 0.25, life: 0.8, grav: 3 });
+      const c = plat.mesh.position, top = c.y + plat.def.h / 2, R = plat.cpR || 1;
+      fx.pillar(c.x, top, c.z, { color: '#5dff9b', r: R });
+      fx.ring(c.x, top + 0.05, c.z, { color: '#5dff9b', r0: 0.5, r1: R * 2.4, life: 0.6, alpha: 0.7 });
     }
     if (plat.type === 'bounce') {
       b.velocity.y = plat.def.pow;
@@ -11786,6 +11851,8 @@ function postStep(dt, playing) {
       plat.squash = 1;
       audio.play('bounce');
       particles.burst(b.position.x, b.position.y - 0.3, b.position.z, 14, { color: '#c8ff6a', speed: 4, up: 0.6, size: 0.25, life: 0.6, grav: 6 });
+      fx.ring(b.position.x, b.position.y - CFG.player.radius + 0.04, b.position.z, { color: '#c8ff6a', r0: 0.6, r1: 2.4, life: 0.4, alpha: 0.6 });
+      camKick({ fov: 4 });
     } else if (plat.type === 'crumble' && plat.state === 'solid') {
       level.triggerCrumble(plat);
       particles.burst(b.position.x, b.position.y - 0.4, b.position.z, 10, { color: '#c49a62', speed: 2.5, up: 0.4, size: 0.22, life: 0.7, grav: 8 });
@@ -11821,6 +11888,12 @@ function onLand(vy) {
     particles.burst(p.x, p.y - CFG.player.radius + 0.05, p.z, Math.floor(clamp(-vy, 4, 14)), {
       color: player.groundPlat && player.groundPlat.icy ? '#e6f7ff' : '#d8cfbf', speed: 2.6, up: 0.25, size: 0.3, life: 0.55, grav: 0, drag: 3,
     });
+    if (vy < -14) {
+      fx.ring(p.x, p.y - CFG.player.radius + 0.04, p.z, {
+        color: player.groundPlat && player.groundPlat.icy ? '#e6f7ff' : '#f1e6d0', r0: 0.5, r1: clamp(-vy / 9, 1.5, 3.2), life: 0.4, alpha: 0.45,
+      });
+    }
+    camKick({ dip: -clamp((-vy - 6) * 0.08, 0, 1.6), trauma: vy < -26 ? 0.3 : 0 });
   }
   player.flipT = -1;
 }
@@ -11835,7 +11908,9 @@ function knockback(barBody, nx, nz, r) {
   v.y = Math.max(v.y, 5.5);
   player.knockCooldown = 0.5;
   player.jumpCooldown = 0.12;
-  cam.shake = 0.35;
+  camKick({ trauma: 0.55 });
+  const p = player.body.position;
+  fx.flash(p.x - nx * 0.4, p.y + 0.3, p.z - nz * 0.4, { color: '#fff4d8', size: 1.6, life: 0.18 });
   audio.play('hit');
 }
 
@@ -11845,6 +11920,7 @@ function collectCoin(c) {
   game.levelCoins += CFG.coinValue;
   audio.play('coin');
   particles.burst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 16, { color: '#ffd84a', speed: 3.5, up: 0.8, size: 0.2, life: 0.6, grav: 3 });
+  fx.flash(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, { color: '#ffd76a', size: 1.8, life: 0.2 });
   toast(T.toastCoin(CFG.coinValue), 'gold', 1100);
 }
 
@@ -11861,6 +11937,19 @@ const _bp = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0), _blobRay =
 function updatePlayerVisual(dt, elapsed) {
   const m = player.model, b = player.body, s = player.cs;
   m.root.position.set(b.position.x, b.position.y, b.position.z);
+  // Portalen suger løberen ind: mod midten, mindre og snurrende (fysikken mærker intet)
+  let suck = 0;
+  if (game.state === 'portal' && level.portal) {
+    const k = clamp(1 - game.portalTimer / 0.75, 0, 1);
+    suck = k * k;
+    m.root.position.lerp(level.portal.center, suck);
+    m.root.scale.setScalar(Math.max(0.05, 1 - 0.9 * suck));
+    player.portalSpin = (player.portalSpin || 0) + dt * 20 * suck;
+  } else if (player.appear < 1) {
+    player.appear = Math.min(1, player.appear + dt / 0.3);
+    const t = player.appear - 1; // easeOutBack: vokser lidt over fuld størrelse og falder på plads
+    m.root.scale.setScalar(Math.max(0.01, 1 + 2.7 * t * t * t + 1.7 * t * t));
+  } else if (m.root.scale.x !== 1) m.root.scale.setScalar(1);
   const relX = b.velocity.x - player.groundVel.x, relZ = b.velocity.z - player.groundVel.z;
   const sp = Math.hypot(relX, relZ);
   const sk = player.skate;
@@ -11868,7 +11957,7 @@ function updatePlayerVisual(dt, elapsed) {
   else if (player.hang) { /* retningen sættes af pinHang */ }
   else if (sp > 0.7) player.facing = angleDamp(player.facing, Math.atan2(-relX, -relZ), 14, dt);
   else if (game.state === 'playing' && (wish.x || wish.z)) player.facing = angleDamp(player.facing, Math.atan2(-wish.x, -wish.z), 10, dt);
-  m.inner.rotation.y = player.facing;
+  m.inner.rotation.y = player.facing + (suck ? player.portalSpin : 0);
   // På skateboardet følger brættet underlagets hældning
   let pitch = 0;
   if (sk && player.grounded) {
@@ -11956,12 +12045,189 @@ function updatePlayerVisual(dt, elapsed) {
 
 /* =====================================================================
    11c. EFFEKTER (ringe, glimt og lyssøjler ved hop, greb og kontrolpunkter)
+   Faste puljer: intet oprettes under spillet, og hvilende effekter er skjulte (0 tegnekald).
    ===================================================================== */
-const fx = {
-  lite: false,
-  ring() {}, flash() {}, pillar() {},
-  update() {}, clear() {}, active() { return 0; },
-};
+const fx = (() => {
+  const group = new THREE.Group();
+  scene.add(group);
+  const ZAXIS = new THREE.Vector3(0, 0, 1), _n = new THREE.Vector3(), _c = new THREE.Vector3();
+
+  // Ringe: én fælles flade og ét program (materialerne er kloner med egne uniforms)
+  const ringGeo = new THREE.PlaneGeometry(2, 2);
+  const ringMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uThick: { value: 0.2 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; uniform float uAlpha; uniform float uThick;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv - 0.5) * 2.0;
+        float a = (1.0 - smoothstep(1.0 - uThick * 0.4, 1.0, r)) * smoothstep(1.0 - uThick * 1.6, 1.0 - uThick * 0.5, r);
+        if (a * uAlpha < 0.01) discard;
+        gl_FragColor = vec4(uColor, a * uAlpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const rings = [];
+  for (let i = 0; i < 8; i++) {
+    const mesh = new THREE.Mesh(ringGeo, glowBlend(ringMat.clone()));
+    mesh.visible = false;
+    mesh.renderOrder = 3;
+    group.add(mesh);
+    rings.push({ mesh, u: mesh.material.uniforms, t: 0, life: 1, r0: 1, r1: 1, alpha: 1, dy: 0 });
+  }
+
+  // Glimt: kort stjerneblink (greb, møntfangst, stød)
+  const flashes = [];
+  for (let i = 0; i < 4; i++) {
+    const mat = glowBlend(new THREE.SpriteMaterial({
+      map: TEX.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+    }));
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    sprite.renderOrder = 3;
+    group.add(sprite);
+    flashes.push({ sprite, t: 0, life: 1, size: 1 });
+  }
+
+  // Lyssøjle ved kontrolpunkter: åben cylinder med rullende striber
+  const pillarMat = glowBlend(new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: /* glsl */`
+      varying vec2 vUv; varying float vF;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 n = normalize(normalMatrix * normal);
+        vF = abs(dot(n, normalize(-mv.xyz)));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; uniform float uAlpha; uniform float uTime;
+      varying vec2 vUv; varying float vF;
+      void main() {
+        float a = pow(1.0 - vUv.y, 1.6) * (0.65 + 0.35 * sin(vUv.y * 28.0 - uTime * 10.0)) * uAlpha;
+        a *= 0.35 + 0.65 * (1.0 - vF);   // blødere midte, tydelig kant
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(uColor, a);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false,
+  }));
+  const pillarMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), pillarMat);
+  pillarMesh.visible = false;
+  pillarMesh.renderOrder = 3;
+  group.add(pillarMesh);
+  const pillar = { t: 0, life: 1.4, r: 1, alpha: 0.7 };
+
+  const lite = () => touch.active && quality.pr < 1;
+  const oldest = (arr, ok) => {
+    let best = arr[0], bk = -1;
+    for (const o of arr) if (ok(o) && o.t / o.life > bk) { bk = o.t / o.life; best = o; }
+    return best;
+  };
+  const activeRings = () => rings.reduce((n, r) => n + (r.mesh.visible ? 1 : 0), 0);
+
+  return {
+    group,
+    get lite() { return lite(); },
+
+    // Ring, der udvider sig fra r0 til r1 (vandret som standard; n = ringens normal)
+    ring(x, y, z, { color = '#ffffff', r0 = 0.5, r1 = 2, life = 0.4, thick = 0.2, alpha = 1, nx = 0, ny = 1, nz = 0, dy = 0 } = {}) {
+      if (debug.quiet) return;
+      // en ledig plads – ellers genbruges den ældste (fx.lite: højst 4 ringe ad gangen)
+      const slot = (!(lite() && activeRings() >= 4) && rings.find((r) => !r.mesh.visible)) || oldest(rings, (r) => r.mesh.visible);
+      Object.assign(slot, { t: 0, life, r0, r1, alpha, dy });
+      slot.u.uColor.value.set(color);
+      slot.u.uThick.value = thick;
+      slot.u.uAlpha.value = alpha;
+      slot.mesh.position.set(x, y, z);
+      slot.mesh.quaternion.setFromUnitVectors(ZAXIS, _n.set(nx, ny, nz).normalize());
+      slot.mesh.scale.setScalar(r0);
+      slot.mesh.visible = true;
+    },
+
+    flash(x, y, z, { color = '#ffffff', size = 1, life = 0.15 } = {}) {
+      if (debug.quiet) return;
+      const f = flashes.find((s) => !s.sprite.visible) || oldest(flashes, () => true);
+      Object.assign(f, { t: 0, life, size });
+      // lidt ud mod kameraet, så kanter og hænder ikke skærer glimtet over
+      _c.copy(camera.position).sub(_n.set(x, y, z));
+      const d = _c.length();
+      f.sprite.position.set(x, y, z).addScaledVector(_c, d > 0.01 ? Math.min(0.4, d * 0.5) / d : 0);
+      f.sprite.material.color.set(color);
+      f.sprite.material.opacity = 1;
+      f.sprite.scale.setScalar(0.001);
+      f.sprite.visible = true;
+    },
+
+    pillar(x, y, z, { color = '#5dff9b', r = 1, life = 1.4, alpha = 0.5 } = {}) {
+      if (debug.quiet || lite()) return;
+      Object.assign(pillar, { t: 0, life, r, alpha });
+      pillarMat.uniforms.uColor.value.set(color);
+      pillarMesh.position.set(x, y, z);
+      pillarMesh.scale.set(r, 0.001, r);
+      pillarMesh.visible = true;
+    },
+
+    update(dt) {
+      for (const r of rings) {
+        if (!r.mesh.visible) continue;
+        r.t += dt;
+        const k = r.t / r.life;
+        if (k >= 1) { r.mesh.visible = false; continue; }
+        const e = 1 - (1 - k) ** 3;
+        r.mesh.scale.setScalar(lerp(r.r0, r.r1, e));
+        r.u.uAlpha.value = r.alpha * (1 - k) ** 2;
+        r.mesh.position.y += r.dy * dt;
+      }
+      for (const f of flashes) {
+        if (!f.sprite.visible) continue;
+        f.t += dt;
+        const k = f.t / f.life;
+        if (k >= 1) { f.sprite.visible = false; continue; }
+        f.sprite.scale.setScalar(Math.max(0.001, f.size * Math.sin(Math.PI * k)));
+      }
+      if (pillarMesh.visible) {
+        pillar.t += dt;
+        const t = pillar.t;
+        if (t >= pillar.life) pillarMesh.visible = false;
+        else {
+          pillarMesh.scale.set(pillar.r * (1 + t * 0.15), 14 * smoothstep01(t / 0.25), pillar.r * (1 + t * 0.15));
+          pillarMat.uniforms.uAlpha.value = pillar.alpha * (1 - smoothstep01((t - 0.35) / (pillar.life - 0.35)));
+          pillarMat.uniforms.uTime.value = t;
+        }
+      }
+    },
+
+    clear() {
+      for (const r of rings) r.mesh.visible = false;
+      for (const f of flashes) f.sprite.visible = false;
+      pillarMesh.visible = false;
+    },
+
+    active() {
+      return activeRings() + flashes.reduce((n, f) => n + (f.sprite.visible ? 1 : 0), 0) + (pillarMesh.visible ? 1 : 0);
+    },
+
+    // Oversæt effekternes shadere ved opstart (ellers hakker det første dobbelthop på iOS)
+    prewarm() {
+      const all = [...rings.map((r) => r.mesh), ...flashes.map((f) => f.sprite), pillarMesh];
+      camera.getWorldDirection(_n);
+      for (const o of all) { o.position.copy(camera.position).addScaledVector(_n, 4); o.visible = true; }
+      group.updateMatrixWorld(true);
+      try { renderer.compile(group, camera, scene); } catch (e) { /* oversættes så ved første brug */ }
+      for (const o of all) o.visible = false;
+    },
+  };
+})();
+
+function smoothstep01(x) {
+  const t = x < 0 ? 0 : x > 1 ? 1 : x;
+  return t * t * (3 - 2 * t);
+}
 /* =====================================================================
    12. INPUT
    ===================================================================== */
@@ -12345,11 +12611,72 @@ function qualityOnLevelLoad() {}
 /* =====================================================================
    13. KAMERA (tredjeperson, roteres med højreklik)
    ===================================================================== */
-const cam = { yaw: 0, pitch: 0.32, target: new THREE.Vector3(), curDist: CFG.camera.dist, shake: 0 };
-const _camRay = new THREE.Raycaster(), _camDir = new THREE.Vector3();
+const cam = {
+  yaw: 0, pitch: 0.32, target: new THREE.Vector3(), curDist: CFG.camera.dist,
+  // Kameraets reaktioner (kun grafik – fysikken læser dem aldrig): synsvinkel, stød-fjeder, dyk, hældning og rystelse
+  fov: CFG.camera.fov, fovKick: 0, fovKickV: 0, dipY: 0, dipV: 0, roll: 0, trauma: 0, deathLook: new THREE.Vector3(),
+};
+const _camRay = new THREE.Raycaster(), _camDir = new THREE.Vector3(), _deathAt = new THREE.Vector3();
+const _reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+// "Reducer bevægelse" i styresystemet: alle kamerabevægelser skrues ned til 35 %
+const motionScale = () => (_reduceMotion && _reduceMotion.matches ? 0.35 : 1);
+
+// Stød til kameraet: fov (grader, toppen nås efter 1/kickDecay s), dip (m/s nedad/opad), trauma (0..1 rystelse)
+function camKick({ fov = 0, dip = 0, trauma = 0 }) {
+  if (debug.quiet) return; // testrobottens planlægning må ikke ophobe stød
+  const m = motionScale(), w = CFG.camera.juice.kickDecay;
+  cam.fovKickV += fov * m * w * Math.E;
+  cam.dipV += dip * m;
+  cam.trauma = Math.min(1, cam.trauma + trauma * m);
+}
+
+function resetCamJuice() {
+  cam.fovKick = cam.fovKickV = cam.dipY = cam.dipV = cam.roll = cam.trauma = 0;
+  cam.fov = CFG.camera.fov;
+  if (camera.fov !== CFG.camera.fov) { camera.fov = CFG.camera.fov; camera.updateProjectionMatrix(); }
+}
+
+// Fjedrene (synsvinkel-stød og dyk) i små skridt, så de er stabile ved lav billedrate
+function stepCamSprings(dt) {
+  const J = CFG.camera.juice, w = J.kickDecay, k = J.dipK, c = 2 * J.dipZeta * Math.sqrt(k);
+  const n = Math.max(1, Math.ceil(dt * 60)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    cam.fovKickV += (-w * w * cam.fovKick - 2 * w * cam.fovKickV) * h;
+    cam.fovKick += cam.fovKickV * h;
+    cam.dipV += (-k * cam.dipY - c * cam.dipV) * h;
+    cam.dipY += cam.dipV * h;
+  }
+}
+
+// Synsvinkel: lidt bredere ved høj vandret fart (fx skateboard over 10 m/s) plus de korte stød
+function updateFov(dt) {
+  const J = CFG.camera.juice, base = CFG.camera.fov, m = motionScale();
+  const v = player.body.velocity, g = player.groundVel;
+  const live = game.state === 'playing' || game.state === 'portal';
+  // ikke mens man falder frit mod lavaen (intet under fødderne)
+  const overVoid = !player.grounded && !player.hang && !abilities.rope && v.y < -2 && !player.blob.visible;
+  const speed = live && !overVoid ? Math.hypot(v.x - g.x, v.z - g.z) : 0;
+  const fovT = base + J.fovMax * m * smoothstep01((speed - J.lo) / (J.hi - J.lo));
+  cam.fov = damp(cam.fov, fovT, fovT > cam.fov ? J.rateUp : J.rateDown, dt);
+  let fov = Math.min(cam.fov + cam.fovKick, base + (m < 1 ? 4 : 14));
+  if (Math.abs(fov - base) < 0.02) fov = base;
+  if (Math.abs(camera.fov - fov) > 0.01 || (fov === base && camera.fov !== base)) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+
+// Blød, deterministisk rystelse (styres af spillets ur, ikke af tilfældige tal)
+function applyShake(dt) {
+  cam.trauma = Math.max(0, cam.trauma - dt * 1.6);
+  if (cam.trauma <= 0) return;
+  const s = cam.trauma * cam.trauma * CFG.camera.juice.shakeAmp, t = elapsed;
+  camera.position.x += s * (0.6 * Math.sin(t * 41.3) + 0.4 * Math.sin(t * 23.1 + 1.7));
+  camera.position.y += s * (0.6 * Math.sin(t * 37.7 + 0.4) + 0.4 * Math.sin(t * 19.9));
+  camera.rotateZ(s * 0.05 * Math.sin(t * 29.3));
+}
 
 function updateCamera(dt) {
   const k = input.keys;
+  stepCamSprings(dt);
+  updateFov(dt);
   if (game.state === 'playing') {
     if (k.KeyQ) cam.yaw += 2.2 * dt;
     if (k.KeyE) cam.yaw -= 2.2 * dt;
@@ -12373,26 +12700,36 @@ function updateCamera(dt) {
   if (hits.length) want = Math.max(1.1, hits[0].distance - 0.35);
   cam.curDist = want < cam.curDist ? want : damp(cam.curDist, want, 4, dt);
   camera.position.copy(cam.target).addScaledVector(_camDir, cam.curDist);
-  camera.lookAt(cam.target);
+  camera.position.y += cam.dipY;
+  if (game.state === 'dead') {
+    // Død: kameraet standser over lavaen (målet holdes mindst 9 m oppe) og drejer blødt ned mod plasket
+    _deathAt.set(player.deathPos.x, CFG.lavaY, player.deathPos.z);
+    cam.deathLook.lerp(_deathAt, 1 - Math.exp(-4 * dt));
+    camera.lookAt(cam.deathLook);
+  } else camera.lookAt(cam.target.x, cam.target.y + cam.dipY * 0.4, cam.target.z);
+  // Let hældning: ind i svinget på skateboardet og med svinget i rebet
+  const J = CFG.camera.juice, v = player.body.velocity, sk = player.skate;
+  let rollT = 0;
+  if (game.state === 'playing') {
+    if (sk && player.grounded && !sk.grind) rollT = -sk.lean * J.rollSkate * smoothstep01((Math.hypot(v.x, v.z) - 5) / 15);
+    else if (abilities.rope) rollT = -clamp((v.x * Math.cos(cam.yaw) - v.z * Math.sin(cam.yaw)) * 0.003, -J.rollRope, J.rollRope);
+  }
+  cam.roll = damp(cam.roll, rollT * motionScale(), 5, dt);
+  if (Math.abs(cam.roll) > 1e-5) camera.rotateZ(cam.roll);
   // Skjul figuren, hvis kameraet presses helt ind på den (så den ikke blokerer udsynet)
   player.model.inner.visible = cam.curDist > 1.6;
-  if (cam.shake > 0) {
-    cam.shake = Math.max(0, cam.shake - dt);
-    const s = cam.shake * 0.25;
-    camera.position.x += (Math.random() - 0.5) * s;
-    camera.position.y += (Math.random() - 0.5) * s;
-  }
+  applyShake(dt);
 }
 
 // Langsom panorering i hovedmenuen
 function updateMenuCamera(elapsed) {
+  resetCamJuice();
   const s = level.spawn;
   const h = level.data.startHeading, f = fwdVec(h);
   const a = -h + Math.sin(elapsed * 0.08) * 0.9 + 0.6;
   camera.position.set(s.x + Math.sin(a) * 15, s.y + 6 + Math.sin(elapsed * 0.25) * 1.2, s.z + Math.cos(a) * 15);
   camera.lookAt(s.x + f.x * 12, s.y + 1, s.z + f.z * 12);
 }
-
 /* =====================================================================
    14. EVNER: KRIDT OG REB
    ===================================================================== */
@@ -12533,6 +12870,7 @@ function releaseRope(jump) {
     const v = player.body.velocity;
     v.y = Math.max(v.y, 0) + CFG.rope.releaseBoost;
     audio.play('jump');
+    camKick({ fov: 3 });
   }
 }
 
@@ -13018,6 +13356,9 @@ function loadLevel(i) {
   cam.yaw = -level.data.startHeading;
   cam.pitch = 0.3;
   cam.curDist = CFG.camera.dist;
+  resetCamJuice();
+  fx.clear();
+  shadowBudget.force = true;
   renderHotbar(); // skjules på skateboardbanen
   resetQualityFloor();
   qualityOnLevelLoad();
@@ -13049,6 +13390,9 @@ function restartLevel(manual) {
   level.reset();
   respawnPlayer();
   cam.yaw = -level.data.startHeading;
+  resetCamJuice();
+  appearPlayer();
+  shadowBudget.force = true;
   game.levelTime = 0;
   game.levelCoins = 0;
   abilities.chalkActive = 0;
@@ -13070,6 +13414,9 @@ function respawnAtCheckpoint() {
   if (player.skate) player.skate.heading = h;
   cam.yaw = -h;
   cam.target.set(b.position.x, b.position.y + CFG.camera.height - CFG.player.radius, b.position.z);
+  resetCamJuice();
+  appearPlayer();
+  shadowBudget.force = true;
   abilities.chalkActive = 0;
 }
 
@@ -13090,10 +13437,17 @@ function die() {
   fl.classList.remove('on');
   void fl.offsetWidth;
   fl.classList.add('on');
-  for (let i = 0; i < 3; i++) {
-    particles.burst(b.position.x, CFG.lavaY + 0.3, b.position.z, 22, { color: i ? '#ff7a1a' : '#ffd24a', speed: 7, up: 2.2, size: 0.55, life: 1.1, grav: 14, drag: 0.5, spread: 1 });
+  // Plask: glød i lavaen, en krone af dråber, sprøjt, røg og en ring hen over overfladen
+  const x = b.position.x, z = b.position.z;
+  lavaSplash(x, z);
+  particles.burst(x, CFG.lavaY + 0.3, z, 24, { color: '#ffb347', speed: 3.5, up: 6, size: 0.5, life: 1.1, grav: 22, drag: 0.3 });
+  for (let i = 0; i < 2; i++) {
+    particles.burst(x, CFG.lavaY + 0.3, z, 16, { color: i ? '#ff7a1a' : '#ffd24a', speed: 7, up: 2.2, size: 0.55, life: 1.1, grav: 14, drag: 0.5, spread: 1 });
   }
-  cam.shake = 0.6;
+  particles.burst(x, CFG.lavaY + 1.2, z, 10, { color: '#4f4440', speed: 1.1, up: 1.5, size: 1.2, life: 2.0, grav: -1.2, drag: 1.2, spread: 1.2 });
+  fx.ring(x, CFG.lavaY + 0.1, z, { color: '#ff8a2a', r0: 0.5, r1: 6, life: 0.9, alpha: 0.8 });
+  cam.deathLook.copy(cam.target);
+  camKick({ trauma: 0.9 });
   toast(T.toastDeath, 'bad', 2600);
   saveGame();
 }
@@ -13103,6 +13457,7 @@ function enterPortal() {
   releaseRope(false);
   setState('portal');
   game.portalTimer = 0.75;
+  camKick({ fov: 12 });
   audio.play('portal');
   $('fade').classList.add('on');
   const c = level.portal.center;
@@ -13121,6 +13476,9 @@ function completeLevel() {
   if (!prevBest || game.levelTime < prevBest) game.best[game.levelIndex] = Math.round(game.levelTime * 10) / 10;
   saveGame();
   $('fade').classList.remove('on');
+  // den krympede løber må ikke stå tilbage bag skærmen "Bane fuldført"
+  player.model.root.scale.setScalar(1);
+  player.model.root.visible = false;
   if (last) {
     setText('victory-time', formatTime(game.totalTime));
     setText('victory-deaths', String(game.deaths));
@@ -13205,6 +13563,7 @@ function frame(now) {
   level.update(dt, elapsed);
   updatePlayerVisual(dt, elapsed);
   particles.update(dt);
+  fx.update(dt);
   if (debug.freeCam) { /* kameraet styres udefra */ }
   else if (s === 'menu' || (s === 'shop' && game.shopReturn === 'menu')) updateMenuCamera(elapsed);
   else updateCamera(dt);
@@ -13329,6 +13688,7 @@ function boot() {
   game.sound = save ? save.sound !== false : true;
   audio.enabled = game.sound;
   loadLevel(clamp(game.savedLevel, 0, LEVELS.length - 1));
+  fx.prewarm();
   refreshMenu();
   // Telefon og tablet: touch-styring (joystick, HOP, EVNE og pause) i stedet for tastatur og mus
   if (prefersTouch()) setTouchMode(true);
@@ -13407,6 +13767,11 @@ function boot() {
         level.anchors.forEach((a, i) => { a.pos.set(s.anchors[i].p.x, s.anchors[i].p.y, s.anchors[i].p.z); a.vel.set(s.anchors[i].v.x, s.anchors[i].v.y, s.anchors[i].v.z); });
         level.coins.forEach((c, i) => { c.collected = s.coins[i]; });
         level.setCheckpoint(s.cp >= 0 ? level.platforms[s.cp] : null);
+        fx.clear();
+        resetCamJuice();
+        P.appear = 1;
+        P.model.root.scale.setScalar(1);
+        shadowBudget.force = true;
         if (game.state === 'playing') { $('screen-complete').classList.add('hidden'); }
       },
       // Start en vilkårlig banedefinition (uden at ændre LEVELS permanent)
@@ -13431,6 +13796,7 @@ function boot() {
       },
       camTo(x, y, z, tx, ty, tz) {
         debug.freeCam = true;
+        resetCamJuice();
         camera.position.set(x, y, z);
         camera.lookAt(tx, ty, tz);
         camera.updateMatrixWorld();
