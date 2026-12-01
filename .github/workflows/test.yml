@@ -1,5 +1,6 @@
 # Kører spillets tests på GitHub, så de ikke skal køres i hver arbejdssession.
 # Robotten fordeles på tre parallelle job (fem baner hver); det hele tager ca. 4 minutter.
+# Maskinerne er låst til Ubuntu 24.04: den fastlåste Playwright-version kan ikke installere Chromium på nyere Ubuntu.
 name: Test
 
 on:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   byg:
     name: game.js er bygget fra src/
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,7 +26,7 @@ jobs:
 
   e2e:
     name: End-to-end
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -43,7 +44,7 @@ jobs:
 
   touch:
     name: Touch (${{ matrix.enhed }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -67,7 +68,7 @@ jobs:
 
   baner:
     name: Baner ${{ matrix.baner }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
