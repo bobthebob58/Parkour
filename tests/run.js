@@ -10,6 +10,7 @@
 //   LEVELS       f.eks. "1,5,10" – begræns bot/skærmbilleder til bestemte baner
 //   TIMEOUT_MS   grænse for klik og andre handlinger (standard 120000)
 //   TOUCH        "telefon" (844×390, liggende iPhone) eller "ipad" (1180×820): touch-skærm i stedet for mus
+//   POST         efterbehandlingens trin: 0 = direkte (standard, hurtigst i software-WebGL), 1 = farvestemning, 2 = + glød
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
@@ -74,7 +75,7 @@ async function main() {
   let failed = false;
   try {
     // ?debug giver testene adgang til udvikler-hooks (window.skyhoj)
-    await page.goto('file://' + path.join(GAME_DIR, 'index.html') + '?debug');
+    await page.goto('file://' + path.join(GAME_DIR, 'index.html') + `?debug&post=${process.env.POST ?? '0'}`);
     await scenario(page, h);
   } catch (e) {
     failed = true;

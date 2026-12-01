@@ -24,6 +24,7 @@ function loadLevel(i) {
   cam.curDist = CFG.camera.dist;
   renderHotbar(); // skjules på skateboardbanen
   resetQualityFloor();
+  qualityOnLevelLoad();
 }
 
 function startLevel(i) {
@@ -216,24 +217,13 @@ function frame(now) {
   if (s === 'playing' || s === 'dead' || s === 'portal') updateHud();
 
   // Miljø følger kameraet / spilleren
-  const pb = player.body.position;
-  skyGroup.position.copy(camera.position);
-  lavaUniforms.uTime.value = elapsed;
-  emberUniforms.uTime.value = elapsed;
-  emberUniforms.uCenter.value.set(pb.x, 0, pb.z);
-  lava.position.x = Math.round(camera.position.x / 50) * 50;
-  lava.position.z = Math.round(camera.position.z / 50) * 50;
-  const d = sun.userData.dir;
-  sun.position.set(pb.x + d.x * 120, pb.y + d.y * 120, pb.z + d.z * 120);
-  sun.target.position.set(pb.x, pb.y, pb.z);
-  lavaLight.position.set(pb.x, pb.y - 100, pb.z);
-  lavaLight.target.position.set(pb.x, pb.y, pb.z);
-  for (const c of cloudGroup.children) c.position.x += c.userData.drift * dt * 0.4;
-  const pv = player.body.velocity;
+  updateWorld(dt, elapsed);
+  updateClouds(dt, elapsed);
+  const pb = player.body.position, pv = player.body.velocity;
   audio.update(pb.y - CFG.lavaY, Math.hypot(pv.x, pv.y, pv.z),
     player.skate && player.grounded && s === 'playing' ? Math.hypot(pv.x, pv.z) : 0);
 
-  renderer.render(scene, camera);
+  post.render();
 }
 
 window.addEventListener('resize', () => {
@@ -241,8 +231,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  emberUniforms.uScale.value = h;
-  particles.uniforms.uScale.value = h;
+  syncPointScale();
 });
 
 // ---- Knapper ----
@@ -338,6 +327,7 @@ function showcaseDef(kit, theme) {
 function boot() {
   markSharedGpu();
   createPlayer();
+  syncPointScale();
   const save = loadSave();
   applySave(save);
   game.sound = save ? save.sound !== false : true;
@@ -359,7 +349,7 @@ function boot() {
       useAbility, selectAbility, openShop, setState, renderShop, renderHotbar, toast, saveGame, applySave,
       fixedStep, respawnPlayer, onKeyPress, updateCamera, camera, renderer, scene, world, debug, particles,
       emitChalk, enterPortal, restartLevel, tryGrab, releaseHang, hangFrame, WORLD_KITS, renderLevelSelect,
-      touch, setTouchMode, forTouch, quality, T,
+      touch, setTouchMode, forTouch, quality, T, post, shadowBudget, fx,
       get CHARACTER() { return CHARACTER; },
       setLevelDef(i, def) { LEVELS[i] = def; },
       showcaseDef,

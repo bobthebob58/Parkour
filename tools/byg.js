@@ -74,9 +74,10 @@ function byg() {
   return [
     motor('00-start.js'), motor('01-konfiguration.js'), motor('02-tekster.js'), motor('03-temaer.js'),
     motor('04-baner.js'), banerJs,
-    motor('05-hjaelpefunktioner.js'), motor('06-teksturer.js'), motor('07-scene.js'), motor('08-fysik.js'),
+    motor('05-hjaelpefunktioner.js'), motor('06-teksturer.js'), motor('07-scene.js'), motor('07a-lava.js'), motor('07b-skyer.js'), motor('07c-efterbehandling.js'),
+    motor('08-fysik.js'),
     motor('09-banebygger.js'), motor('09b-verdenssaet.js'), verdenerJs,
-    motor('10-baneobjekter.js'), motor('11a-spilleren.js'), figurJs, motor('11b-spilleren.js'),
+    motor('10-baneobjekter.js'), motor('11a-spilleren.js'), figurJs, motor('11b-spilleren.js'), motor('11c-effekter.js'),
     motor('12-input.js'), motor('12b-beroering.js'), motor('13-kamera.js'), motor('14-evner.js'), motor('15-lyd.js'),
     motor('16-brugerflade.js'), motor('17-gem.js'), motor('18-spiltilstand.js'),
   ].join('');

@@ -68,7 +68,17 @@ const CFG = {
   },
   bounceDefault: 18,
   coinValue: 5,
-  camera: { dist: 7.4, height: 2.15, minPitch: -1.05, maxPitch: 1.3, sens: 0.0026, fov: 70 },
+  camera: {
+    dist: 7.4, height: 2.15, minPitch: -1.05, maxPitch: 1.3, sens: 0.0026, fov: 70,
+    // Kameraets reaktioner: synsvinkel efter fart, stød ved hop/landing, hældning på skateboard og reb
+    juice: { fovMax: 9, lo: 10, hi: 28, rateUp: 3, rateDown: 2, kickDecay: 5, dipK: 140, dipZeta: 0.65, rollSkate: 0.05, rollRope: 0.035, shakeAmp: 0.22 },
+  },
+  // Efterbehandling (07c): glødstyrke, hvad der gløder, vignet og billedrate-grænser for kvalitetsregulatoren
+  post: { bloom: 1.1, emissiveThr: 1.0, emissiveK: 0.5, lavaBloom: 0.3, sunBloom: 0.8, vig: 0.22, desktopFps: 45, touchFps: 40 },
+  // Solens skyggekort: halv bredde (m) og hvor langt foran spilleren det centreres
+  shadow: { ahead: 9, half: 34, halfTouch: 26, aheadTouch: 7 },
+  // Lys: miljøkortets og himmellysets styrke
+  light: { env: 0.75, hemi: 0.8 },
 };
 
 const SHOP_ITEMS = [

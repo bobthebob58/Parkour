@@ -79,10 +79,8 @@ function setTouchMode(on) {
     quality.pr = Math.min(window.devicePixelRatio || 1, quality.max);
     renderer.setPixelRatio(quality.pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    if (sun.shadow.mapSize.x > 1024) {
-      sun.shadow.mapSize.set(1024, 1024);
-      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-    }
+    syncPointScale();
+    applyShadowBudget(true);
   }
   if (typeof renderHotbar === 'function' && level) renderHotbar();
 }
@@ -274,6 +272,10 @@ function updateQuality(dt) {
     quality.pr = pr;
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
+    syncPointScale();
   }
 }
+
+// Kaldes efter hver baneindlæsning (kvalitetstrin kan hæves igen mellem banerne)
+function qualityOnLevelLoad() {}
 
