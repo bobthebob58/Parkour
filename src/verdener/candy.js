@@ -284,7 +284,7 @@
         sponge: () => mat('sponge', () => std({ map: T.sponge(), roughness: 0.75 })),
         cone: () => mat('cone', () => std({ map: T.wafer(), color: '#eab070', roughness: 0.8 })),
         ventTop: () => mat('ventTop', () => std({ map: T.wafer(), color: '#9a6040', roughness: 0.7, emissive: '#ff5fb0', emissiveIntensity: 0.12 })),
-        glow: () => mat('glow', () => new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#ff8fd6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
+        glow: () => mat('glow', () => new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#ff8fd6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })),
         icing: () => mat('icing', () => std({ color: '#ffffff', roughness: 0.45, ...DEC })),
         chevron: () => mat('chev', () => std({ color: '#fff3a0', emissive: '#ffcf3a', emissiveIntensity: 1.2, ...DEC })),
         cello: () => mat('cello', () => phys({ color: '#ffffff', transparent: true, opacity: 0.5, roughness: 0.1, clearcoat: 1, iridescence: 1 })),

@@ -161,6 +161,26 @@ emissive accents for night worlds. **Each world must look completely different f
 NOT grey stone blocks.** Platforms must still read as "you can stand here" (flat, clearly lit tops,
 contrasting with the background). Danger reads as danger (cracks, glowing heat, ice shine).
 
+### Materialer, glød og tegnekald (motorens regler)
+
+Motoren gennemgår alle banens materialer, når banen er bygget (`Level.finishMaterials`):
+- **Brug ikke `transmission`.** Den tegner hele scenen en ekstra gang pr. billede. Motoren fjerner den
+  (gennemsigtig, opacity ≤ 0,7, envMapIntensity ≥ 1,5) og skriver en advarsel i konsollen. Lav glas med
+  `transparent`, `opacity` 0,6–0,75, `clearcoat` og lav `roughness` – det spejler himlen og lavaen.
+- **Glød (bloom på effekttrin 2):** `emissiveIntensity` × emissive-farvens kraftigste kanal ≥ 1 gløder.
+  Brug 0–0,5 til en svag farvetone, der ikke skal gløde.
+- **Additive materialer (`AdditiveBlending`) gløder automatisk.** Sæt `userData: { noGlow: true }` på store
+  slør, lysstriber, himmelglød og glødeflader under platforme – ellers lægger de et mælket slør over billedet.
+- Et uigennemsigtigt materiale, der skal gløde uden at lyse kraftigere i sig selv: `ctx.glowMask(m, k)` (k 0–1,
+  motoren bruger den til mønter og krogpunkter).
+- **Ingen uigennemsigtige materialer med `depthWrite: false`** – himlen tegnes til sidst og ville dække dem.
+- Egne uigennemsigtige `ShaderMaterial`'er skal skrive alpha 1,0 (`gl_FragColor.a = 1.0`), medmindre de skal
+  gløde: alpha er glødmasken (alpha = 1 − glød).
+- Grupper i en geometri, der bruger samme materiale (fx `[side, side, top, bund, side, side]`), slås sammen til
+  ét tegnekald pr. materiale. Del gerne materialer mellem platforme.
+- Pynt, der hænger helt under en fast platforms plade (klipper, ben, istapper), kaster ikke skygge
+  (pladen skygger allerede). Gælder ikke platforme, der flytter, svinger eller drejer.
+
 ## Verify your work (mandatory)
 
 Preview tool (headless Chromium, software GL – slow, ~1–3 FPS, be patient, timeout 400 s):

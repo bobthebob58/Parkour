@@ -68,7 +68,7 @@
         deckSide: L.std({ color: '#7a8090', roughness: 0.35, metalness: 0.8, emissive: '#2a6aff', emissiveIntensity: 0.25 }),
         panel: L.std({ map: panelTex, roughness: 0.25, metalness: 0.6, emissive: '#0a1a50', emissiveIntensity: 0.6 }),
         truss: L.std({ color: '#c8ccd6', roughness: 0.3, metalness: 0.9 }),
-        crystal: L.phys({ color: '#7ff6ff', roughness: 0.05, transmission: 0.4, thickness: 0.5, emissive: '#2ad0ff', emissiveIntensity: 0.9 }),
+        crystal: L.std({ color: '#7ff6ff', roughness: 0.1, emissive: '#2ad0ff', emissiveIntensity: 1.2 }),
         star: L.std({ color: '#fff4c8', emissive: '#ffd860', emissiveIntensity: 2.6, roughness: 0.3 }),
         cable: L.std({ color: '#9fe8ff', emissive: '#4fd8ff', emissiveIntensity: 1.2 }),
         crackGlow: L.std({ map: rockTex('#3a2a2a', ['#2a1a1a', '#4a3030']), roughness: 0.9, emissive: '#ff6a20', emissiveMap: veins, emissiveIntensity: 1.4 }),
@@ -189,7 +189,7 @@
               gr.addColorStop(1, 'rgba(0,0,0,0)');
               g.fillStyle = gr; g.fillRect(0, 0, S, S);
             }, { repeat: false });
-            const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(900, 600)), tr(new THREE.MeshBasicMaterial({ map: neb, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })));
+            const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(900, 600)), tr(new THREE.MeshBasicMaterial({ map: neb, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
             const a = i / 5 * TAU;
             m.position.set(b.cx + Math.cos(a) * 1500, b.maxY + 100 + i * 60, b.cz + Math.sin(a) * 1500);
             m.lookAt(b.cx, b.maxY, b.cz);

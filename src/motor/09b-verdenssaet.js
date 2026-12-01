@@ -72,7 +72,7 @@ function makeKitContext(level) {
     THREE, TEX, MAT, DEG, clamp, lerp, damp, mulberry32,
     rng: mulberry32(4242 + level.index * 131),
     boxGeometry, cylGeometry, rockGeometry, makeCanvas, toTexture, paintPixels, tileNoise, textTexture,
-    fwdVec, rightVec,
+    fwdVec, rightVec, glowMask,
     theme: level.theme,
     levelIndex: level.index,
     levelName: level.def.name,
@@ -146,7 +146,7 @@ WORLD_KITS.sten = {
         }
         if (p.type === 'move' || p.type === 'swing') { // antigrav-glød under svævende metalplader
           const glow = new THREE.Mesh(ctx.track(new THREE.PlaneGeometry(1, 1)), ctx.track(new THREE.MeshBasicMaterial({
-            map: TEX.glow, color: '#59d8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+            map: TEX.glow, color: '#59d8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true }, // stort slør: ingen glød
           })));
           glow.rotation.x = Math.PI / 2;
           glow.scale.set(p.w * 1.3, p.d * 1.3, 1);

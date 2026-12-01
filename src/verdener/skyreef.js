@@ -66,7 +66,7 @@
         belly: L.std({ color: '#f0f4f8', roughness: 0.6 }),
         shell: L.std({ map: shell, roughness: 0.5 }),
         skin: L.std({ color: '#6a9a5a', roughness: 0.7 }),
-        jelly: L.phys({ color: '#ffa8f0', roughness: 0.2, transmission: 0.3, thickness: 0.4, emissive: '#ff6ad8', emissiveIntensity: 0.5, transparent: true, opacity: 0.9 }),
+        jelly: L.phys({ color: '#ffa8f0', roughness: 0.2, emissive: '#ff6ad8', emissiveIntensity: 0.5, transparent: true, opacity: 0.85, envMapIntensity: 1.3 }),
         tentacle: L.std({ color: '#ffb8f0', emissive: '#ff6ad8', emissiveIntensity: 0.6, transparent: true, opacity: 0.7 }),
         kelp: L.std({ color: '#3a8a3a', roughness: 0.6 }),
         pearl: L.phys({ color: '#fff8f0', roughness: 0.1, clearcoat: 1, emissive: '#c8f0ff', emissiveIntensity: 0.4 }),
@@ -74,6 +74,7 @@
         bubble: tr(new THREE.MeshBasicMaterial({ color: '#e8ffff', transparent: true, opacity: 0.5, depthWrite: false })),
         caustic: L.glow('#aaffff', 0.25),
       };
+      M.caustic.userData.noGlow = true; // lange lysstriber: ingen glød (ville give et mælket slør)
       const variantOf = (p) => p.v || (p.type === 'start' ? 'sand' : p.type === 'finish' ? 'clam' : p.type === 'crumble' ? 'crumbly'
         : p.type === 'bounce' ? 'jelly' : p.move ? (p.move.axis[1] > 0.9 ? 'jelly' : p.move.axis[0] !== 0 && Math.abs(p.move.axis[0]) + Math.abs(p.move.axis[2]) > 0.5 && p.index % 2 ? 'turtle' : 'manta')
           : p.shape === 'cyl' ? 'brain' : Math.min(p.w, p.d) < 2.5 ? 'vertebra' : 'coral');

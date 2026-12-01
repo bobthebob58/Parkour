@@ -63,11 +63,63 @@ class Level {
     for (const plat of this.platforms) if (plat.def.cp) this.buildCheckpoint(plat);
     this.buildStartDecor();
     this.buildPortal();
+    this.finishMaterials();
+  }
+
+  // Sidste gennemgang af banens meshes: færre tegnekald og materialer, der passer til efterbehandlingen
+  finishMaterials() {
+    const byGeo = new Map(); // geometri → (materialesignatur → meshes)
+    const mats = new Set();
+    this.group.traverse((o) => {
+      if (!o.material) return;
+      if (Array.isArray(o.material)) {
+        o.material.forEach((m) => m && mats.add(m));
+        if (o.isMesh && o.geometry.groups.length > 1) {
+          const sig = o.geometry.groups.map((gr) => o.material[gr.materialIndex]?.id ?? '-').join(',');
+          let bySig = byGeo.get(o.geometry);
+          if (!bySig) byGeo.set(o.geometry, (bySig = new Map()));
+          if (!bySig.has(sig)) bySig.set(sig, []);
+          bySig.get(sig).push(o);
+        }
+      } else mats.add(o.material);
+    });
+    // a) Grupper med samme materiale slås sammen. Deler meshes en geometri med forskellige
+    // materialer, får hver variant sin egen kopi (kopieret, før noget ændres).
+    for (const [geo, bySig] of byGeo) {
+      const lists = [...bySig.values()];
+      const geos = lists.map((_, i) => (i ? this.geo(geo.clone()) : geo));
+      lists.forEach((list, i) => {
+        const m = mergeMaterialGroups(geos[i], list[0].material);
+        for (const o of list) { o.geometry = geos[i]; o.material = m; }
+      });
+    }
+    for (const m of mats) {
+      if (MATS_DONE.has(m)) continue;
+      MATS_DONE.add(m);
+      // b) Transmission tegner hele scenen en ekstra gang pr. billede: gør det til klart glas i stedet
+      if (m.transmission > 0) {
+        m.transmission = 0;
+        m.transparent = true;
+        m.opacity = Math.min(m.opacity, 0.7);
+        m.envMapIntensity = Math.max(m.envMapIntensity ?? 1, 1.5);
+        console.warn(`Verdenssættet "${this.def.kit || 'sten'}" bruger transmission – erstattet med gennemsigtighed`);
+      }
+      // c) Additivt lys gløder (medmindre det er store slør, der har userData.noGlow)
+      if (m.blending === THREE.AdditiveBlending && !m.userData.noGlow) glowBlend(m);
+      // d) Signaler, der skal gløde uden at blive lysere i sig selv (mønter, portalbuer/krogpunkter)
+      else if (m === MAT.coin) glowMask(m, 0.45);
+      else if (m === MAT.anchor) glowMask(m, 0.3);
+    }
   }
 
   // Lad sættet tegne objektet; sæt skygger og registrér de faste flader
   adopt(obj, plat) {
     let solids = 0;
+    // Pynt helt under pladen (klippe, ben, istapper …) kaster ingen skygge, pladen ikke allerede kaster.
+    // Platformens gruppe står endnu i origo, så matrixWorld er i platformens egne koordinater.
+    // Ikke for platforme, der drejer/svinger/flytter sig, hvor delene kan bevæge sig i forhold til pladen.
+    const floor = plat && !plat.def.kin && plat.type !== 'spin' ? -plat.def.h / 2 + 0.05 : null;
+    if (floor !== null) obj.updateMatrixWorld(true);
     obj.traverse((o) => {
       if (!o.isMesh) return;
       if (!o.userData.noCastShadow) o.castShadow = true;
@@ -75,6 +127,9 @@ class Level {
       if (o.userData.solid) {
         solids++;
         if (plat) { o.userData.plat = plat; this.rayMeshes.push(o); }
+      } else if (floor !== null && o.castShadow && !o.isInstancedMesh) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        if (_box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y < floor) o.castShadow = false;
       }
     });
     return solids;
@@ -709,4 +764,6 @@ class Level {
   }
 }
 const _v3a = new THREE.Vector3(), _v3b = new THREE.Vector3(), _tq2 = new THREE.Quaternion();
+const _box = new THREE.Box3();
+const MATS_DONE = new WeakSet(); // materialer, finishMaterials har behandlet (de delte MAT.* kun én gang)
 
