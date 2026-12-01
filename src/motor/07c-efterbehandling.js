@@ -299,7 +299,7 @@ const post = (() => {
     let g;
     if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26, lavaBloom: 0.2 };
     else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
-    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
+    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff6ea', vig: 0.2 };
     else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
     return theme.grade ? Object.assign(g, theme.grade) : g; // temaets egne værdier vinder
   }

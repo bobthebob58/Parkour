@@ -328,7 +328,7 @@ function buildMaterials() {
   MAT.lipIcy = lip('#a8ecff', 0.9);
   MAT.rope = std({ color: '#c8a46a', roughness: 0.85 });
   MAT.hook = std({ color: '#9aa4b2', roughness: 0.3, metalness: 1 });
-  MAT.portalRing = std({ color: '#7cf0ff', roughness: 0.2, metalness: 0.6, emissive: '#36c8ff', emissiveIntensity: 2.2 });
+  MAT.portalRing = std({ color: '#7cf0ff', roughness: 0.2, metalness: 0.6, emissive: '#36c8ff', emissiveIntensity: 1.4 }); // mere end ca. 1,5 gløder hvidt ud på trin 2
   MAT.signWood = std({ color: '#6b4a2b', roughness: 0.85 });
 }
 

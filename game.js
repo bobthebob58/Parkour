@@ -1334,7 +1334,7 @@ function buildMaterials() {
   MAT.lipIcy = lip('#a8ecff', 0.9);
   MAT.rope = std({ color: '#c8a46a', roughness: 0.85 });
   MAT.hook = std({ color: '#9aa4b2', roughness: 0.3, metalness: 1 });
-  MAT.portalRing = std({ color: '#7cf0ff', roughness: 0.2, metalness: 0.6, emissive: '#36c8ff', emissiveIntensity: 2.2 });
+  MAT.portalRing = std({ color: '#7cf0ff', roughness: 0.2, metalness: 0.6, emissive: '#36c8ff', emissiveIntensity: 1.4 }); // mere end ca. 1,5 gløder hvidt ud på trin 2
   MAT.signWood = std({ color: '#6b4a2b', roughness: 0.85 });
 }
 
@@ -1400,7 +1400,7 @@ const SKY_FRAG = /* glsl */`
     vec3 diskCol = mix(uSunColor * 9.0, vec3(0.85, 0.9, 1.0) * 1.6, uMoon);
     vec3 col = (skyColor(d) + diskCol * disk) * mix(1.0, uEnvScale, uEnvLava);
     // Glødmasken (alfa = 1 - glød): solskiven og lyset tæt om den. Kun når scenen tegnes i et mål.
-    float glow = clamp(disk * uSunBloom + pow(s, 90.0) * 0.3, 0.0, 0.9) * uGlowOut * (1.0 - uEnvLava);
+    float glow = clamp(disk * uSunBloom + pow(s, 900.0) * 0.3, 0.0, 0.9) * uGlowOut * (1.0 - uEnvLava);
     gl_FragColor = vec4(col, 1.0 - glow);
     #include <colorspace_fragment>
   }`;
@@ -2246,7 +2246,7 @@ const post = (() => {
     let g;
     if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26, lavaBloom: 0.2 };
     else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
-    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
+    else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff6ea', vig: 0.2 };
     else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
     return theme.grade ? Object.assign(g, theme.grade) : g; // temaets egne værdier vinder
   }
@@ -9751,8 +9751,10 @@ const PORTAL_FRAG = /* glsl */`
     vec3 col = mix(uColA, uColB, sw * 0.7 + sw2 * 0.3) * (0.45 + 0.75 * (1.0 - r));
     col += vec3(0.9, 0.95, 1.0) * pow(1.0 - r, 6.0) * 0.6;
     float alpha = smoothstep(1.0, 0.82, r) * (0.35 + 0.4 * sw);
-    col *= 1.0 + uBoost * 2.5;
-    alpha = min(1.0, alpha + uBoost * 0.5);
+    // Lysere først, når den suger (ventetilstanden nær portalen, uBoost ≈ 0,2, giver kun lidt): ellers bliver
+    // skiven helt hvid med gløden, og hvirvlen og farverne forsvinder
+    col *= 1.0 + uBoost * uBoost * 2.5;
+    alpha = min(1.0, alpha + uBoost * uBoost * 0.5);
     gl_FragColor = vec4(col, alpha);
   }`;
 
@@ -10204,11 +10206,13 @@ class Level {
       fragmentShader: PORTAL_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     });
+    diskMat.userData.noGlow = true; // skiven er næsten hvid: dens glød ville dække ringen og hvirvlen
     this.disposables.push(diskMat);
     const disk = new THREE.Mesh(this.geo(new THREE.CircleGeometry(R, 48)), diskMat);
     group.add(disk);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: TEX.glow, color: '#4fb8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.32,
+      userData: { noGlow: true }, // stor glorie: skiven og buerne gløder allerede
     }));
     glow.scale.set(8, 8, 1);
     this.disposables.push(glow.material);

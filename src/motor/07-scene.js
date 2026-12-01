@@ -60,7 +60,7 @@ const SKY_FRAG = /* glsl */`
     vec3 diskCol = mix(uSunColor * 9.0, vec3(0.85, 0.9, 1.0) * 1.6, uMoon);
     vec3 col = (skyColor(d) + diskCol * disk) * mix(1.0, uEnvScale, uEnvLava);
     // Glødmasken (alfa = 1 - glød): solskiven og lyset tæt om den. Kun når scenen tegnes i et mål.
-    float glow = clamp(disk * uSunBloom + pow(s, 90.0) * 0.3, 0.0, 0.9) * uGlowOut * (1.0 - uEnvLava);
+    float glow = clamp(disk * uSunBloom + pow(s, 900.0) * 0.3, 0.0, 0.9) * uGlowOut * (1.0 - uEnvLava);
     gl_FragColor = vec4(col, 1.0 - glow);
     #include <colorspace_fragment>
   }`;

@@ -13,8 +13,10 @@ const PORTAL_FRAG = /* glsl */`
     vec3 col = mix(uColA, uColB, sw * 0.7 + sw2 * 0.3) * (0.45 + 0.75 * (1.0 - r));
     col += vec3(0.9, 0.95, 1.0) * pow(1.0 - r, 6.0) * 0.6;
     float alpha = smoothstep(1.0, 0.82, r) * (0.35 + 0.4 * sw);
-    col *= 1.0 + uBoost * 2.5;
-    alpha = min(1.0, alpha + uBoost * 0.5);
+    // Lysere først, når den suger (ventetilstanden nær portalen, uBoost ≈ 0,2, giver kun lidt): ellers bliver
+    // skiven helt hvid med gløden, og hvirvlen og farverne forsvinder
+    col *= 1.0 + uBoost * uBoost * 2.5;
+    alpha = min(1.0, alpha + uBoost * uBoost * 0.5);
     gl_FragColor = vec4(col, alpha);
   }`;
 
@@ -466,11 +468,13 @@ class Level {
       fragmentShader: PORTAL_FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     });
+    diskMat.userData.noGlow = true; // skiven er næsten hvid: dens glød ville dække ringen og hvirvlen
     this.disposables.push(diskMat);
     const disk = new THREE.Mesh(this.geo(new THREE.CircleGeometry(R, 48)), diskMat);
     group.add(disk);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: TEX.glow, color: '#4fb8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.32,
+      userData: { noGlow: true }, // stor glorie: skiven og buerne gløder allerede
     }));
     glow.scale.set(8, 8, 1);
     this.disposables.push(glow.material);
