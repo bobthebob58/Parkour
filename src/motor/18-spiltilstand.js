@@ -281,6 +281,7 @@ click('btn-resume', resumeGame);
 click('btn-pause-shop', () => openShop('paused'));
 click('btn-restart', () => { restartLevel(true); setState('playing'); });
 click('btn-sound', toggleSound);
+click('btn-gfx', toggleGfx);
 click('btn-quit', () => {
   saveGame();
   loadLevel(clamp(game.savedLevel, 0, LEVELS.length - 1));

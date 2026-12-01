@@ -13,6 +13,7 @@ npx playwright install chromium   # hvis Playwright ikke allerede har en Chromiu
 | `npm run e2e` | 36 kontroller med rigtige mus- og tastaturhændelser (se nedenfor). |
 | `npm run touch` | Touch-testen på en telefon (844×390) og en iPad (1180×820) med rigtige berøringer: joystick (også analogt), HOP (kort/holdt/dobbelthop), kamera med to fingre, hotbar og EVNE, kantgreb og klatring, skateboard, pause, tekster omskrevet til touch og forslaget om at dreje telefonen. `TOUCH=telefon node run.js beroering.js` kører én enhed. |
 | `npm test` | Robotten, e2e og touch-testen på telefon. |
+| `npm run efterbehandling` | Efterbehandlingen på trin 2 (`POST=2`): scenemålet og glødkæden følger tegnebufferen (også på telefon), ingen WebGL-fejl, scenemålets midte er ikke sort, trin 1 uden farvestemning giver samme billede som trin 0 (ingen farve- eller tågeforskydning), gløden løfter ikke de mørkeste pixels på bane 10 og 12, glødmasken virker, skift mellem trinene og knappen "Effekter" i pausemenuen. |
 | `npm run bot` | Robotten på én bane med en detaljeret rapport: `LEVEL=8 VERBOSE=1 npm run bot`. Se kommentaren øverst i `bot.js` for alle indstillinger. |
 | `npm run billeder` | Startudsigt og perspektiv for alle 15 baner til `../docs/images`. |
 | `npm run skaerme` | Portalen, døden i lavaen, bane fuldført, butik, pause, sejr og hovedmenuen til `../docs/images`. |
@@ -53,3 +54,4 @@ Miljøvariabler:
 - `LEVELS`: begræns baner
 - `TIMEOUT_MS`: grænse for klik og andre handlinger (standard 120 s, fordi software-WebGL gør siden langsom)
 - `TOUCH`: `telefon` eller `ipad` giver en touch-skærm i stedet for mus og tastatur (bruges af `beroering.js` og `skaerme.js`)
+- `POST`: efterbehandlingens trin, låst for hele kørslen: `0` = direkte til lærredet (standard), `1` = farvestemning, `2` = farvestemning + glød. Alle tests kører som standard med `POST=0`, fordi trin 2 er ca. 35–50 % langsommere pr. billede i software-WebGL (1280×720, bane 1 og 13; MSAA i scenemålet koster det meste, gløden og sammensætningen 5–10 %). Kun `efterbehandling.js` kører med `POST=2` (også i CI). `npm run billeder`, `skaerme`, `verden` og `figur` bruger `POST=2`, medmindre andet angives, så de viser spillet, som det ser ud på en computer.
