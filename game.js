@@ -1876,6 +1876,43 @@ function boxGeometry(w, h, d, tile, { tileTop = true, sideTile = tile } = {}) {
   }
   return g;
 }
+
+// Saml geometriens grupper, der bruger samme materiale, til én gruppe pr. materiale
+// (samme trekanter og pixels, men ét tegnekald pr. materiale i stedet for ét pr. side).
+// Ændrer geo på stedet og returnerer de materialer, en mesh med geo skal bruge nu.
+function mergeMaterialGroups(geo, mats) {
+  const groups = geo.groups;
+  if (!Array.isArray(mats) || groups.length < 2 || geo.drawRange.start !== 0 || geo.drawRange.count !== Infinity) return mats;
+  const uniq = [];
+  for (const gr of groups) { const m = mats[gr.materialIndex]; if (m && !uniq.includes(m)) uniq.push(m); }
+  if (uniq.length === groups.length) return mats; // allerede én gruppe pr. materiale
+  if (!geo.index) {
+    const n = geo.attributes.position.count, a = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+    for (let i = 0; i < n; i++) a[i] = i;
+    geo.setIndex(new THREE.BufferAttribute(a, 1));
+  }
+  const src = geo.index.array, ranges = uniq.map(() => []);
+  let total = 0;
+  for (const gr of groups) {
+    const k = uniq.indexOf(mats[gr.materialIndex]);
+    if (k < 0) continue; // gruppe uden materiale tegnes heller ikke i dag
+    const start = Math.min(gr.start, src.length), count = Math.min(gr.count, src.length - start); // nogle grupper har count = Infinity
+    ranges[k].push(start, count);
+    total += count;
+  }
+  const out = new src.constructor(total);
+  let at = 0;
+  geo.clearGroups();
+  ranges.forEach((r, k) => {
+    const first = at;
+    for (let i = 0; i < r.length; i += 2) { out.set(src.subarray(r[i], r[i] + r[i + 1]), at); at += r[i + 1]; }
+    geo.addGroup(first, at - first, k);
+  });
+  geo.setIndex(new THREE.BufferAttribute(out, 1));
+  if (uniq.length === 1) { geo.clearGroups(); return uniq[0]; }
+  return uniq;
+}
+
 function cylGeometry(r, h, tile, { tileTop = true, segments = 40 } = {}) {
   const g = new THREE.CylinderGeometry(r, r, h, segments, 1);
   const uv = g.attributes.uv, n = g.attributes.normal;
@@ -1985,7 +2022,7 @@ function makeKitContext(level) {
     THREE, TEX, MAT, DEG, clamp, lerp, damp, mulberry32,
     rng: mulberry32(4242 + level.index * 131),
     boxGeometry, cylGeometry, rockGeometry, makeCanvas, toTexture, paintPixels, tileNoise, textTexture,
-    fwdVec, rightVec,
+    fwdVec, rightVec, glowMask,
     theme: level.theme,
     levelIndex: level.index,
     levelName: level.def.name,
@@ -2059,7 +2096,7 @@ WORLD_KITS.sten = {
         }
         if (p.type === 'move' || p.type === 'swing') { // antigrav-glød under svævende metalplader
           const glow = new THREE.Mesh(ctx.track(new THREE.PlaneGeometry(1, 1)), ctx.track(new THREE.MeshBasicMaterial({
-            map: TEX.glow, color: '#59d8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+            map: TEX.glow, color: '#59d8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true }, // stort slør: ingen glød
           })));
           glow.rotation.x = Math.PI / 2;
           glow.scale.set(p.w * 1.3, p.d * 1.3, 1);
@@ -3434,7 +3471,7 @@ WORLD_KITS.sten = {
           }
           const sv = sunVec(), cen = new V3(B.cx, 0, B.cz);
           for (const [sc, op] of [[900, 0.55], [2600, 0.25]]) {
-            const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op })));
+            const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op, userData: { noGlow: true } })));
             sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); root.add(sp);
           }
           const bl = prop('balloon', () => new THREE.BufferGeometry());
@@ -4673,7 +4710,7 @@ WORLD_KITS.sten = {
         sponge: () => mat('sponge', () => std({ map: T.sponge(), roughness: 0.75 })),
         cone: () => mat('cone', () => std({ map: T.wafer(), color: '#eab070', roughness: 0.8 })),
         ventTop: () => mat('ventTop', () => std({ map: T.wafer(), color: '#9a6040', roughness: 0.7, emissive: '#ff5fb0', emissiveIntensity: 0.12 })),
-        glow: () => mat('glow', () => new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#ff8fd6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
+        glow: () => mat('glow', () => new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#ff8fd6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })),
         icing: () => mat('icing', () => std({ color: '#ffffff', roughness: 0.45, ...DEC })),
         chevron: () => mat('chev', () => std({ color: '#fff3a0', emissive: '#ffcf3a', emissiveIntensity: 1.2, ...DEC })),
         cello: () => mat('cello', () => phys({ color: '#ffffff', transparent: true, opacity: 0.5, roughness: 0.1, clearcoat: 1, iridescence: 1 })),
@@ -5778,7 +5815,7 @@ WORLD_KITS.sten = {
           depth = Math.min(clamp(minDim * 0.9, 1.6, 5.5), fb);
           if (depth > 0.8) g.add(mesh(legs(p, d, depth, st.under === 'stilts' ? 0.11 : 0.15, st.under === 'piles'), st.under === 'stilts' ? MT.steel() : MT.wood()));
         } else if (st.under === 'glow') { // antigrav-glød under stationens løfteplader
-          const gl = new THREE.Mesh(glowGeo, tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#9fe4ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+          const gl = new THREE.Mesh(glowGeo, tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#9fe4ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
           gl.scale.set(p.w * 1.3, 1, d * 1.3); gl.position.y = -hy - 0.15; gl.userData.noCastShadow = true;
           g.add(gl);
         }
@@ -7726,7 +7763,7 @@ WORLD_KITS.sten = {
           anim.rain.material.fog = true;
           root.add(anim.rain);
           // Lyn: et stort lysglimt i skyerne (blinker af og til)
-          anim.flash = new THREE.Mesh(tr(new THREE.PlaneGeometry(800, 400)), tr(new THREE.MeshBasicMaterial({ color: '#dfe8ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending })));
+          anim.flash = new THREE.Mesh(tr(new THREE.PlaneGeometry(800, 400)), tr(new THREE.MeshBasicMaterial({ color: '#dfe8ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
           anim.flash.position.set(b.cx + 600, b.maxY + 200, b.cz - 600); anim.flash.lookAt(b.cx, b.maxY, b.cz);
           root.add(anim.flash);
           return root;
@@ -7817,7 +7854,7 @@ WORLD_KITS.sten = {
         deckSide: L.std({ color: '#7a8090', roughness: 0.35, metalness: 0.8, emissive: '#2a6aff', emissiveIntensity: 0.25 }),
         panel: L.std({ map: panelTex, roughness: 0.25, metalness: 0.6, emissive: '#0a1a50', emissiveIntensity: 0.6 }),
         truss: L.std({ color: '#c8ccd6', roughness: 0.3, metalness: 0.9 }),
-        crystal: L.phys({ color: '#7ff6ff', roughness: 0.05, transmission: 0.4, thickness: 0.5, emissive: '#2ad0ff', emissiveIntensity: 0.9 }),
+        crystal: L.std({ color: '#7ff6ff', roughness: 0.1, emissive: '#2ad0ff', emissiveIntensity: 1.2 }),
         star: L.std({ color: '#fff4c8', emissive: '#ffd860', emissiveIntensity: 2.6, roughness: 0.3 }),
         cable: L.std({ color: '#9fe8ff', emissive: '#4fd8ff', emissiveIntensity: 1.2 }),
         crackGlow: L.std({ map: rockTex('#3a2a2a', ['#2a1a1a', '#4a3030']), roughness: 0.9, emissive: '#ff6a20', emissiveMap: veins, emissiveIntensity: 1.4 }),
@@ -7938,7 +7975,7 @@ WORLD_KITS.sten = {
               gr.addColorStop(1, 'rgba(0,0,0,0)');
               g.fillStyle = gr; g.fillRect(0, 0, S, S);
             }, { repeat: false });
-            const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(900, 600)), tr(new THREE.MeshBasicMaterial({ map: neb, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })));
+            const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(900, 600)), tr(new THREE.MeshBasicMaterial({ map: neb, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
             const a = i / 5 * TAU;
             m.position.set(b.cx + Math.cos(a) * 1500, b.maxY + 100 + i * 60, b.cz + Math.sin(a) * 1500);
             m.lookAt(b.cx, b.maxY, b.cz);
@@ -8697,7 +8734,7 @@ WORLD_KITS.sten = {
         belly: L.std({ color: '#f0f4f8', roughness: 0.6 }),
         shell: L.std({ map: shell, roughness: 0.5 }),
         skin: L.std({ color: '#6a9a5a', roughness: 0.7 }),
-        jelly: L.phys({ color: '#ffa8f0', roughness: 0.2, transmission: 0.3, thickness: 0.4, emissive: '#ff6ad8', emissiveIntensity: 0.5, transparent: true, opacity: 0.9 }),
+        jelly: L.phys({ color: '#ffa8f0', roughness: 0.2, emissive: '#ff6ad8', emissiveIntensity: 0.5, transparent: true, opacity: 0.85, envMapIntensity: 1.3 }),
         tentacle: L.std({ color: '#ffb8f0', emissive: '#ff6ad8', emissiveIntensity: 0.6, transparent: true, opacity: 0.7 }),
         kelp: L.std({ color: '#3a8a3a', roughness: 0.6 }),
         pearl: L.phys({ color: '#fff8f0', roughness: 0.1, clearcoat: 1, emissive: '#c8f0ff', emissiveIntensity: 0.4 }),
@@ -8705,6 +8742,7 @@ WORLD_KITS.sten = {
         bubble: tr(new THREE.MeshBasicMaterial({ color: '#e8ffff', transparent: true, opacity: 0.5, depthWrite: false })),
         caustic: L.glow('#aaffff', 0.25),
       };
+      M.caustic.userData.noGlow = true; // lange lysstriber: ingen glød (ville give et mælket slør)
       const variantOf = (p) => p.v || (p.type === 'start' ? 'sand' : p.type === 'finish' ? 'clam' : p.type === 'crumble' ? 'crumbly'
         : p.type === 'bounce' ? 'jelly' : p.move ? (p.move.axis[1] > 0.9 ? 'jelly' : p.move.axis[0] !== 0 && Math.abs(p.move.axis[0]) + Math.abs(p.move.axis[2]) > 0.5 && p.index % 2 ? 'turtle' : 'manta')
           : p.shape === 'cyl' ? 'brain' : Math.min(p.w, p.d) < 2.5 ? 'vertebra' : 'coral');
@@ -8884,8 +8922,8 @@ WORLD_KITS.sten = {
         for (let x = 0; x < S; x += 4) { g.fillStyle = `rgba(0,0,0,${0.4 + 0.6 * Math.abs(Math.sin(x * 0.05))})`; g.fillRect(x, 0, 4, S); }
       }, { repeat: true });
       const M = {
-        glass: L.phys({ color: '#d8f4ff', roughness: 0.04, transmission: 0.6, thickness: 1, ior: 1.45, clearcoat: 1, transparent: true, opacity: 0.92 }),
-        glassSide: L.phys({ color: '#a8d8ff', roughness: 0.08, transmission: 0.5, thickness: 1, emissive: '#3a7aff', emissiveIntensity: 0.25, transparent: true, opacity: 0.9 }),
+        glass: L.phys({ color: '#d8f4ff', roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.62, envMapIntensity: 1.8, emissive: '#3a7aff', emissiveIntensity: 0.08 }),
+        glassSide: L.phys({ color: '#a8d8ff', roughness: 0.08, emissive: '#3a7aff', emissiveIntensity: 0.25, transparent: true, opacity: 0.7 }),
         frost: L.phys({ map: frostTex, roughness: 0.35, clearcoat: 0.6, emissive: '#2a5aaa', emissiveIntensity: 0.2 }),
         gold: L.std({ map: engraved, roughness: 0.3, metalness: 0.55, emissive: '#6a4a10', emissiveIntensity: 0.35 }),
         goldPlain: L.std({ color: '#f0c050', roughness: 0.25, metalness: 0.6, emissive: '#6a4a10', emissiveIntensity: 0.3 }),
@@ -8894,7 +8932,7 @@ WORLD_KITS.sten = {
         prism: L.phys({ color: '#ffffff', roughness: 0.03, iridescence: 1, iridescenceIOR: 1.6, clearcoat: 1, emissive: '#ff8af0', emissiveIntensity: 0.15 }),
         gem: L.std({ color: '#8af0ff', emissive: '#4ad8ff', emissiveIntensity: 1.8, roughness: 0.2 }),
         tower: L.phys({ color: '#9ac8ff', roughness: 0.1, emissive: '#2a4aaa', emissiveIntensity: 0.35, clearcoat: 1 }),
-        aurora: tr(new THREE.MeshBasicMaterial({ map: auroraTex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })),
+        aurora: tr(new THREE.MeshBasicMaterial({ map: auroraTex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, userData: { noGlow: true } })),
         candle: L.std({ color: '#fff4d0', emissive: '#ffd890', emissiveIntensity: 2.2 }),
         souvenir: [L.std({ color: '#ffcc33', roughness: 0.6 }), L.std({ color: '#ff9ec4', roughness: 0.6 }), L.std({ color: '#5aa040', roughness: 0.7 }), L.std({ color: '#b3261e', roughness: 0.5 }), L.std({ color: '#3a8aff', roughness: 0.4 })],
       };
@@ -9083,11 +9121,63 @@ class Level {
     for (const plat of this.platforms) if (plat.def.cp) this.buildCheckpoint(plat);
     this.buildStartDecor();
     this.buildPortal();
+    this.finishMaterials();
+  }
+
+  // Sidste gennemgang af banens meshes: færre tegnekald og materialer, der passer til efterbehandlingen
+  finishMaterials() {
+    const byGeo = new Map(); // geometri → (materialesignatur → meshes)
+    const mats = new Set();
+    this.group.traverse((o) => {
+      if (!o.material) return;
+      if (Array.isArray(o.material)) {
+        o.material.forEach((m) => m && mats.add(m));
+        if (o.isMesh && o.geometry.groups.length > 1) {
+          const sig = o.geometry.groups.map((gr) => o.material[gr.materialIndex]?.id ?? '-').join(',');
+          let bySig = byGeo.get(o.geometry);
+          if (!bySig) byGeo.set(o.geometry, (bySig = new Map()));
+          if (!bySig.has(sig)) bySig.set(sig, []);
+          bySig.get(sig).push(o);
+        }
+      } else mats.add(o.material);
+    });
+    // a) Grupper med samme materiale slås sammen. Deler meshes en geometri med forskellige
+    // materialer, får hver variant sin egen kopi (kopieret, før noget ændres).
+    for (const [geo, bySig] of byGeo) {
+      const lists = [...bySig.values()];
+      const geos = lists.map((_, i) => (i ? this.geo(geo.clone()) : geo));
+      lists.forEach((list, i) => {
+        const m = mergeMaterialGroups(geos[i], list[0].material);
+        for (const o of list) { o.geometry = geos[i]; o.material = m; }
+      });
+    }
+    for (const m of mats) {
+      if (MATS_DONE.has(m)) continue;
+      MATS_DONE.add(m);
+      // b) Transmission tegner hele scenen en ekstra gang pr. billede: gør det til klart glas i stedet
+      if (m.transmission > 0) {
+        m.transmission = 0;
+        m.transparent = true;
+        m.opacity = Math.min(m.opacity, 0.7);
+        m.envMapIntensity = Math.max(m.envMapIntensity ?? 1, 1.5);
+        console.warn(`Verdenssættet "${this.def.kit || 'sten'}" bruger transmission – erstattet med gennemsigtighed`);
+      }
+      // c) Additivt lys gløder (medmindre det er store slør, der har userData.noGlow)
+      if (m.blending === THREE.AdditiveBlending && !m.userData.noGlow) glowBlend(m);
+      // d) Signaler, der skal gløde uden at blive lysere i sig selv (mønter, portalbuer/krogpunkter)
+      else if (m === MAT.coin) glowMask(m, 0.45);
+      else if (m === MAT.anchor) glowMask(m, 0.3);
+    }
   }
 
   // Lad sættet tegne objektet; sæt skygger og registrér de faste flader
   adopt(obj, plat) {
     let solids = 0;
+    // Pynt helt under pladen (klippe, ben, istapper …) kaster ingen skygge, pladen ikke allerede kaster.
+    // Platformens gruppe står endnu i origo, så matrixWorld er i platformens egne koordinater.
+    // Ikke for platforme, der drejer/svinger/flytter sig, hvor delene kan bevæge sig i forhold til pladen.
+    const floor = plat && !plat.def.kin && plat.type !== 'spin' ? -plat.def.h / 2 + 0.05 : null;
+    if (floor !== null) obj.updateMatrixWorld(true);
     obj.traverse((o) => {
       if (!o.isMesh) return;
       if (!o.userData.noCastShadow) o.castShadow = true;
@@ -9095,6 +9185,9 @@ class Level {
       if (o.userData.solid) {
         solids++;
         if (plat) { o.userData.plat = plat; this.rayMeshes.push(o); }
+      } else if (floor !== null && o.castShadow && !o.isInstancedMesh) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        if (_box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y < floor) o.castShadow = false;
       }
     });
     return solids;
@@ -9729,6 +9822,8 @@ class Level {
   }
 }
 const _v3a = new THREE.Vector3(), _v3b = new THREE.Vector3(), _tq2 = new THREE.Quaternion();
+const _box = new THREE.Box3();
+const MATS_DONE = new WeakSet(); // materialer, finishMaterials har behandlet (de delte MAT.* kun én gang)
 
 /* =====================================================================
    11. SPILLEREN

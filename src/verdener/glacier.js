@@ -436,7 +436,7 @@
           depth = Math.min(clamp(minDim * 0.9, 1.6, 5.5), fb);
           if (depth > 0.8) g.add(mesh(legs(p, d, depth, st.under === 'stilts' ? 0.11 : 0.15, st.under === 'piles'), st.under === 'stilts' ? MT.steel() : MT.wood()));
         } else if (st.under === 'glow') { // antigrav-glød under stationens løfteplader
-          const gl = new THREE.Mesh(glowGeo, tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#9fe4ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+          const gl = new THREE.Mesh(glowGeo, tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#9fe4ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
           gl.scale.set(p.w * 1.3, 1, d * 1.3); gl.position.y = -hy - 0.15; gl.userData.noCastShadow = true;
           g.add(gl);
         }

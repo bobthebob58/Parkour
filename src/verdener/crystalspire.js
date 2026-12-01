@@ -49,8 +49,8 @@
         for (let x = 0; x < S; x += 4) { g.fillStyle = `rgba(0,0,0,${0.4 + 0.6 * Math.abs(Math.sin(x * 0.05))})`; g.fillRect(x, 0, 4, S); }
       }, { repeat: true });
       const M = {
-        glass: L.phys({ color: '#d8f4ff', roughness: 0.04, transmission: 0.6, thickness: 1, ior: 1.45, clearcoat: 1, transparent: true, opacity: 0.92 }),
-        glassSide: L.phys({ color: '#a8d8ff', roughness: 0.08, transmission: 0.5, thickness: 1, emissive: '#3a7aff', emissiveIntensity: 0.25, transparent: true, opacity: 0.9 }),
+        glass: L.phys({ color: '#d8f4ff', roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.62, envMapIntensity: 1.8, emissive: '#3a7aff', emissiveIntensity: 0.08 }),
+        glassSide: L.phys({ color: '#a8d8ff', roughness: 0.08, emissive: '#3a7aff', emissiveIntensity: 0.25, transparent: true, opacity: 0.7 }),
         frost: L.phys({ map: frostTex, roughness: 0.35, clearcoat: 0.6, emissive: '#2a5aaa', emissiveIntensity: 0.2 }),
         gold: L.std({ map: engraved, roughness: 0.3, metalness: 0.55, emissive: '#6a4a10', emissiveIntensity: 0.35 }),
         goldPlain: L.std({ color: '#f0c050', roughness: 0.25, metalness: 0.6, emissive: '#6a4a10', emissiveIntensity: 0.3 }),
@@ -59,7 +59,7 @@
         prism: L.phys({ color: '#ffffff', roughness: 0.03, iridescence: 1, iridescenceIOR: 1.6, clearcoat: 1, emissive: '#ff8af0', emissiveIntensity: 0.15 }),
         gem: L.std({ color: '#8af0ff', emissive: '#4ad8ff', emissiveIntensity: 1.8, roughness: 0.2 }),
         tower: L.phys({ color: '#9ac8ff', roughness: 0.1, emissive: '#2a4aaa', emissiveIntensity: 0.35, clearcoat: 1 }),
-        aurora: tr(new THREE.MeshBasicMaterial({ map: auroraTex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })),
+        aurora: tr(new THREE.MeshBasicMaterial({ map: auroraTex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, userData: { noGlow: true } })),
         candle: L.std({ color: '#fff4d0', emissive: '#ffd890', emissiveIntensity: 2.2 }),
         souvenir: [L.std({ color: '#ffcc33', roughness: 0.6 }), L.std({ color: '#ff9ec4', roughness: 0.6 }), L.std({ color: '#5aa040', roughness: 0.7 }), L.std({ color: '#b3261e', roughness: 0.5 }), L.std({ color: '#3a8aff', roughness: 0.4 })],
       };

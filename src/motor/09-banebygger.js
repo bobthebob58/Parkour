@@ -174,6 +174,43 @@ function boxGeometry(w, h, d, tile, { tileTop = true, sideTile = tile } = {}) {
   }
   return g;
 }
+
+// Saml geometriens grupper, der bruger samme materiale, til én gruppe pr. materiale
+// (samme trekanter og pixels, men ét tegnekald pr. materiale i stedet for ét pr. side).
+// Ændrer geo på stedet og returnerer de materialer, en mesh med geo skal bruge nu.
+function mergeMaterialGroups(geo, mats) {
+  const groups = geo.groups;
+  if (!Array.isArray(mats) || groups.length < 2 || geo.drawRange.start !== 0 || geo.drawRange.count !== Infinity) return mats;
+  const uniq = [];
+  for (const gr of groups) { const m = mats[gr.materialIndex]; if (m && !uniq.includes(m)) uniq.push(m); }
+  if (uniq.length === groups.length) return mats; // allerede én gruppe pr. materiale
+  if (!geo.index) {
+    const n = geo.attributes.position.count, a = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+    for (let i = 0; i < n; i++) a[i] = i;
+    geo.setIndex(new THREE.BufferAttribute(a, 1));
+  }
+  const src = geo.index.array, ranges = uniq.map(() => []);
+  let total = 0;
+  for (const gr of groups) {
+    const k = uniq.indexOf(mats[gr.materialIndex]);
+    if (k < 0) continue; // gruppe uden materiale tegnes heller ikke i dag
+    const start = Math.min(gr.start, src.length), count = Math.min(gr.count, src.length - start); // nogle grupper har count = Infinity
+    ranges[k].push(start, count);
+    total += count;
+  }
+  const out = new src.constructor(total);
+  let at = 0;
+  geo.clearGroups();
+  ranges.forEach((r, k) => {
+    const first = at;
+    for (let i = 0; i < r.length; i += 2) { out.set(src.subarray(r[i], r[i] + r[i + 1]), at); at += r[i + 1]; }
+    geo.addGroup(first, at - first, k);
+  });
+  geo.setIndex(new THREE.BufferAttribute(out, 1));
+  if (uniq.length === 1) { geo.clearGroups(); return uniq[0]; }
+  return uniq;
+}
+
 function cylGeometry(r, h, tile, { tileTop = true, segments = 40 } = {}) {
   const g = new THREE.CylinderGeometry(r, r, h, segments, 1);
   const uv = g.attributes.uv, n = g.attributes.normal;

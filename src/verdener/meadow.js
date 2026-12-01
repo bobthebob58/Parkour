@@ -1173,7 +1173,7 @@
           }
           const sv = sunVec(), cen = new V3(B.cx, 0, B.cz);
           for (const [sc, op] of [[900, 0.55], [2600, 0.25]]) {
-            const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op })));
+            const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op, userData: { noGlow: true } })));
             sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); root.add(sp);
           }
           const bl = prop('balloon', () => new THREE.BufferGeometry());
