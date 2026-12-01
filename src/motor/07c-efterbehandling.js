@@ -25,8 +25,9 @@
 //   så tågen også slukker gløden); glowMask(m, k) giver et materiale en fast glød.
 // - glowBlend(m): additive og gennemsigtige materialer trækker alfa² fra masken (farven tegnes som før).
 // - Alt andet skriver alfa 1.
-
-const GFX_KEY = 'skyhoj-grafik';
+//
+// OBS: postStartTier kører fra 07, før denne fil er nået, så den må kun bruge funktioner og værdier
+// fra 00-06 (GFX_KEY ligger derfor i 05).
 
 // WebGL2 og et halvfloat-mål, der kan tegnes i (gløden). Prøves én gang på et midlertidigt lærred.
 function postProbe() {
@@ -78,6 +79,20 @@ function glowBlend(m) {
   m.blendDst = add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
   m.blendEquationAlpha = THREE.ReverseSubtractEquation; // masken: dstA − srcA²
   m.blendSrcAlpha = THREE.SrcAlphaFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.needsUpdate = true;
+  return m;
+}
+// Store additive slør (userData.noGlow): farven lægges til som før, men glødmasken lades urørt,
+// så sløret hverken gløder selv eller sletter gløden bag sig
+function noGlowBlend(m) {
+  if (!m || m.blending !== THREE.AdditiveBlending) return m;
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = m.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneFactor;
+  m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrcAlpha = THREE.ZeroFactor;
   m.blendDstAlpha = THREE.OneFactor;
   m.needsUpdate = true;
   return m;
@@ -282,7 +297,7 @@ const post = (() => {
   // Farvestemning ud fra temaet (eller temaets egen `grade`)
   function gradeFor(theme) {
     let g;
-    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26 };
+    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26, lavaBloom: 0.2 };
     else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
     else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
     else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
@@ -306,6 +321,8 @@ const post = (() => {
         fogTmp.copy(fog.color).convertLinearToSRGB();
         fog.color.setRGB(fogTmp.r, fogTmp.g, fogTmp.b, THREE.LinearSRGBColorSpace);
       }
+      // Dybden bruges ikke efter scenen: opløs kun farven fra MSAA (r160 opløser ellers også dybden hvert billede)
+      renderer.properties.get(rtScene).__ignoreDepthValues = true;
       renderer.setRenderTarget(rtScene);
       renderer.render(scene, camera);
       if (fog) fog.color.copy(fogKeep);
@@ -336,6 +353,8 @@ const post = (() => {
         v.multiplyScalar((g.liftK ?? 0.04) / Math.max(v.x, v.y, v.z, 1e-4)); // liftens farve, skaleret til styrken liftK
       } else U.uLift.value.set(0, 0, 0);
       this.bloom = g.bloom ?? CFG.post.bloom;
+      // Lavahavets glød (mindre i mørke verdener, ellers lægger den et mælket slør over den sorte himmel)
+      lavaUniforms.uLavaBloom.value = g.lavaBloom ?? CFG.post.lavaBloom;
       U.uBloom.value = this.bloom / (BLOOM_LEVELS - 1 + BLOOM_LAST); // glødkæden summerer alle niveauer
     },
     // Ingen genoversættelse: begge sammensætninger er oversat på forhånd, og scenens programmer er de samme
@@ -382,6 +401,9 @@ function toggleGfx() {
   post.choice = on ? 'til' : 'fra';
   storage.set(GFX_KEY, post.choice);
   post.setTier(post.wantTier());
+  // En igangværende afprøvning må ikke bagefter sætte trinnet tilbage over spillerens valg
+  if (quality.trial && quality.trial.kind === 'tier') quality.trial = null;
+  quality.tierFloor = Math.min(quality.tierFloor, post.tier);
   refreshGfxButton();
   toast(on ? T.toastGfxOn : T.toastGfxOff, '', 1200);
 }

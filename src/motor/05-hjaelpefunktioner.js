@@ -31,4 +31,6 @@ const storage = {
   set(key, val) { try { window.localStorage.setItem(key, val); } catch (e) { /* ignoreres */ } },
   remove(key) { try { window.localStorage.removeItem(key); } catch (e) { /* ignoreres */ } },
 };
+// Spillerens valg af effekter (07c). Ligger her, fordi 07 læser det, før 07c er nået.
+const GFX_KEY = 'skyhoj-grafik';
 

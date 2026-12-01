@@ -257,7 +257,12 @@ if (portraitMq) {
 //           3) opløsningen i trin af 0,25 ned til 0,75; den hæves igen live ved over 56 billeder/s
 // Computer: kun efterbehandlingen. Efterbehandling og knapper hæves kun mellem banerne (qualityOnLevelLoad).
 // ?post=N låser efterbehandlingens trin (tests).
-const quality = { pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0, tierFloor: 0, lite: false, liteTried: false, sum: 0, cnt: 0 };
+// Det første vindue efter en baneindlæsning tæller ikke (indlæsning og shader-oversættelse giver altid et hak).
+// Blev et trin ned beholdt på en bane, venter hævningen 1, 2, 4 … baner, så det ikke flimrer op og ned.
+const quality = {
+  pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0, tierFloor: 0, lite: false, liteTried: false,
+  sum: 0, cnt: 0, skip: false, keptDown: false, backoff: 0, wait: 0,
+};
 function resetQualityFloor() {
   quality.floor = quality.min; quality.trial = null;
   quality.tierFloor = post.floorTier(); quality.liteTried = false;
@@ -282,15 +287,17 @@ function updateQuality(dt) {
   if (quality.t < 2) return;
   const fps = quality.n / quality.t;
   quality.t = 0; quality.n = 0;
+  if (quality.skip) { quality.skip = false; return; }
   quality.sum += fps; quality.cnt++;
   const tr = quality.trial;
   if (tr) {
     quality.trial = null;
     if (fps < tr.fps * 1.1) { // hjalp ikke
-      if (tr.kind === 'tier') { post.setTier(tr.prev); quality.tierFloor = tr.prev; }
+      // (aldrig over spillerens eget valg, hvis "Effekter" er slået fra imens)
+      if (tr.kind === 'tier') { post.setTier(Math.min(tr.prev, post.wantTier())); quality.tierFloor = post.tier; }
       else if (tr.kind === 'lite') { setQualityLite(false); quality.liteTried = true; }
       else { setQualityPr(tr.prev); quality.floor = tr.prev; }
-    }
+    } else quality.keptDown = true;
     return;
   }
   const canTier = !post.pinned && post.tier > quality.tierFloor;
@@ -310,6 +317,14 @@ function updateQuality(dt) {
 function qualityOnLevelLoad() {
   const avg = quality.cnt >= 3 ? quality.sum / quality.cnt : 0;
   quality.sum = 0; quality.cnt = 0;
+  quality.t = 0; quality.n = 0; quality.skip = true;
+  if (quality.keptDown) { // et trin ned hjalp på forrige bane: vent længere og længere med at prøve igen
+    quality.keptDown = false;
+    quality.backoff = Math.min(8, Math.max(1, quality.backoff * 2));
+    quality.wait = quality.backoff;
+    return;
+  }
+  if (quality.wait > 0) { quality.wait--; return; }
   if (avg <= 57) return;
   if (quality.lite) setQualityLite(false);
   else if (!post.pinned && post.tier < post.wantTier()) post.setTier(post.tier + 1);

@@ -144,6 +144,7 @@
           // Lyn: et stort lysglimt i skyerne (blinker af og til)
           anim.flash = new THREE.Mesh(tr(new THREE.PlaneGeometry(800, 400)), tr(new THREE.MeshBasicMaterial({ color: '#dfe8ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
           anim.flash.position.set(b.cx + 600, b.maxY + 200, b.cz - 600); anim.flash.lookAt(b.cx, b.maxY, b.cz);
+          anim.flash.renderOrder = -9; // lynet lyser bag skyerne
           root.add(anim.flash);
           return root;
         },

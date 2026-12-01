@@ -11,6 +11,7 @@
     top: '#03020c', horizon: '#2a1650', bottom: '#1c0a24', sunElev: 28, sunAz: 35, sunColor: '#d6e0ff', sunInt: 2.4,
     hemiSky: '#8a7ad8', hemiInt: 1.0, fog: '#120a26', fogNear: 140, fogFar: 950, cloud: '#3a2a66', clouds: 0, stars: 1,
     stone: '#9a94b0', exposure: 1.22, lavaGlow: 1.1, moon: false,
+    grade: { lavaBloom: 0.16 },
   };
 
   window.SKYHOJ_KITS.starfield = {

@@ -920,11 +920,13 @@
         const rainbow = new THREE.Mesh(rbGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, fog: false, depthWrite: false, side: THREE.DoubleSide }));
         const aRb = aFwd + 0.15, [rx, rz] = at(aRb, 1300);
         rainbow.position.set(rx, lava - 80, rz); rainbow.lookAt(cx, lava - 80, cz);
+        rainbow.renderOrder = -9; // fjern himmelpynt: før skydækket
         root.add(rainbow);
         const th = ctx.theme, el = (th.sunElev * PI) / 180, az = (th.sunAz * PI) / 180;
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffe6f4', transparent: true, opacity: 0.55, fog: false, depthWrite: false }));
         halo.position.set(cx + Math.sin(az) * Math.cos(el) * 1500, Math.sin(el) * 1500, cz - Math.cos(az) * Math.cos(el) * 1500);
         halo.scale.set(520, 520, 1);
+        halo.renderOrder = -9;
         root.add(halo);
         for (const m of [floss, dropsM, bearM, stickM, discM, caneM, foam]) m.frustumCulled = false;
 

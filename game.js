@@ -1001,6 +1001,8 @@ const storage = {
   set(key, val) { try { window.localStorage.setItem(key, val); } catch (e) { /* ignoreres */ } },
   remove(key) { try { window.localStorage.removeItem(key); } catch (e) { /* ignoreres */ } },
 };
+// Spillerens valg af effekter (07c). Ligger her, fordi 07 læser det, før 07c er nået.
+const GFX_KEY = 'skyhoj-grafik';
 
 /* =====================================================================
    6. PROCEDURELLE TEKSTURER OG MATERIALER
@@ -1733,7 +1735,6 @@ scene.add(lava);
 function setLavaTheme(theme) {
   lavaUniforms.uGlow.value = 0.85 + theme.lavaGlow * 0.15;
   lavaUniforms.uLavaFog.value.set(theme.fogNear * 1.6, Math.min(theme.fogFar * 1.6, 2300));
-  lavaUniforms.uLavaBloom.value = theme.grade?.lavaBloom ?? CFG.post.lavaBloom;
 }
 
 // Ekstra detaljer i lavaen (blank skorpe); slås fra på svage telefoner og altid på WebGL1
@@ -1971,8 +1972,9 @@ function setCloudDensity(f) {
 //   så tågen også slukker gløden); glowMask(m, k) giver et materiale en fast glød.
 // - glowBlend(m): additive og gennemsigtige materialer trækker alfa² fra masken (farven tegnes som før).
 // - Alt andet skriver alfa 1.
-
-const GFX_KEY = 'skyhoj-grafik';
+//
+// OBS: postStartTier kører fra 07, før denne fil er nået, så den må kun bruge funktioner og værdier
+// fra 00-06 (GFX_KEY ligger derfor i 05).
 
 // WebGL2 og et halvfloat-mål, der kan tegnes i (gløden). Prøves én gang på et midlertidigt lærred.
 function postProbe() {
@@ -2024,6 +2026,20 @@ function glowBlend(m) {
   m.blendDst = add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
   m.blendEquationAlpha = THREE.ReverseSubtractEquation; // masken: dstA − srcA²
   m.blendSrcAlpha = THREE.SrcAlphaFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.needsUpdate = true;
+  return m;
+}
+// Store additive slør (userData.noGlow): farven lægges til som før, men glødmasken lades urørt,
+// så sløret hverken gløder selv eller sletter gløden bag sig
+function noGlowBlend(m) {
+  if (!m || m.blending !== THREE.AdditiveBlending) return m;
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = m.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneFactor;
+  m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrcAlpha = THREE.ZeroFactor;
   m.blendDstAlpha = THREE.OneFactor;
   m.needsUpdate = true;
   return m;
@@ -2228,7 +2244,7 @@ const post = (() => {
   // Farvestemning ud fra temaet (eller temaets egen `grade`)
   function gradeFor(theme) {
     let g;
-    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26 };
+    if (theme.moon) g = { name: 'nat', sat: 0.95, con: 1.05, lift: '#0c1430', liftK: 0.04, vig: 0.26, lavaBloom: 0.2 };
     else if ((theme.lavaGlow || 0) >= 1.4) g = { name: 'vulkan', sat: 1.05, con: 1.05, vig: 0.28 };
     else if (theme.sunElev < 12) g = { name: 'gylden', sat: 1.1, gain: '#fff1e0', vig: 0.2 };
     else g = { name: 'dag', sat: 1.06, con: 1.04, vig: CFG.post.vig };
@@ -2252,6 +2268,8 @@ const post = (() => {
         fogTmp.copy(fog.color).convertLinearToSRGB();
         fog.color.setRGB(fogTmp.r, fogTmp.g, fogTmp.b, THREE.LinearSRGBColorSpace);
       }
+      // Dybden bruges ikke efter scenen: opløs kun farven fra MSAA (r160 opløser ellers også dybden hvert billede)
+      renderer.properties.get(rtScene).__ignoreDepthValues = true;
       renderer.setRenderTarget(rtScene);
       renderer.render(scene, camera);
       if (fog) fog.color.copy(fogKeep);
@@ -2282,6 +2300,8 @@ const post = (() => {
         v.multiplyScalar((g.liftK ?? 0.04) / Math.max(v.x, v.y, v.z, 1e-4)); // liftens farve, skaleret til styrken liftK
       } else U.uLift.value.set(0, 0, 0);
       this.bloom = g.bloom ?? CFG.post.bloom;
+      // Lavahavets glød (mindre i mørke verdener, ellers lægger den et mælket slør over den sorte himmel)
+      lavaUniforms.uLavaBloom.value = g.lavaBloom ?? CFG.post.lavaBloom;
       U.uBloom.value = this.bloom / (BLOOM_LEVELS - 1 + BLOOM_LAST); // glødkæden summerer alle niveauer
     },
     // Ingen genoversættelse: begge sammensætninger er oversat på forhånd, og scenens programmer er de samme
@@ -2328,6 +2348,9 @@ function toggleGfx() {
   post.choice = on ? 'til' : 'fra';
   storage.set(GFX_KEY, post.choice);
   post.setTier(post.wantTier());
+  // En igangværende afprøvning må ikke bagefter sætte trinnet tilbage over spillerens valg
+  if (quality.trial && quality.trial.kind === 'tier') quality.trial = null;
+  quality.tierFloor = Math.min(quality.tierFloor, post.tier);
   refreshGfxButton();
   toast(on ? T.toastGfxOn : T.toastGfxOff, '', 1200);
 }
@@ -4117,12 +4140,12 @@ WORLD_KITS.sten = {
           mistMat.map.repeat.set(7, 7);
           for (const [dy, off] of [[-26, 0], [-36, 0.37]]) {
             const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(2600, 2600).rotateX(-PI / 2)), mistMat);
-            m.position.set(B.cx, B.minY + dy, B.cz); m.renderOrder = -1; m.userData.off = off; root.add(m);
+            m.position.set(B.cx, B.minY + dy, B.cz); m.renderOrder = -9; m.userData.off = off; root.add(m); // før skydækket
           }
           const sv = sunVec(), cen = new V3(B.cx, 0, B.cz);
           for (const [sc, op] of [[900, 0.55], [2600, 0.25]]) {
             const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op, userData: { noGlow: true } })));
-            sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); root.add(sp);
+            sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); sp.renderOrder = -9; root.add(sp);
           }
           const bl = prop('balloon', () => new THREE.BufferGeometry());
           void bl;
@@ -5042,7 +5065,7 @@ WORLD_KITS.sten = {
         for (const [y, op, sz] of [[ctx.lavaY + 10, 0.5, 2400], [ctx.lavaY + 26, 0.3, 2000]]) {
           const mt = tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#d0e5f6', transparent: true, opacity: op, depthWrite: false, fog: false }));
           const m = mesh(tr(new THREE.PlaneGeometry(sz, sz).rotateX(-PI / 2)), mt, true);
-          m.position.set(bd.cx, y, bd.cz); m.renderOrder = -1; root.add(m);
+          m.position.set(bd.cx, y, bd.cz); m.renderOrder = -9; root.add(m); // før skydækket
         }
 
         // Flyvemaskine-stribe høj oppe og ende på bane 3's candyskyer fjernt i horisonten
@@ -5996,11 +6019,13 @@ WORLD_KITS.sten = {
         const rainbow = new THREE.Mesh(rbGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, fog: false, depthWrite: false, side: THREE.DoubleSide }));
         const aRb = aFwd + 0.15, [rx, rz] = at(aRb, 1300);
         rainbow.position.set(rx, lava - 80, rz); rainbow.lookAt(cx, lava - 80, cz);
+        rainbow.renderOrder = -9; // fjern himmelpynt: før skydækket
         root.add(rainbow);
         const th = ctx.theme, el = (th.sunElev * PI) / 180, az = (th.sunAz * PI) / 180;
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffe6f4', transparent: true, opacity: 0.55, fog: false, depthWrite: false }));
         halo.position.set(cx + Math.sin(az) * Math.cos(el) * 1500, Math.sin(el) * 1500, cz - Math.cos(az) * Math.cos(el) * 1500);
         halo.scale.set(520, 520, 1);
+        halo.renderOrder = -9;
         root.add(halo);
         for (const m of [floss, dropsM, bearM, stickM, discM, caneM, foam]) m.frustumCulled = false;
 
@@ -8415,6 +8440,7 @@ WORLD_KITS.sten = {
           // Lyn: et stort lysglimt i skyerne (blinker af og til)
           anim.flash = new THREE.Mesh(tr(new THREE.PlaneGeometry(800, 400)), tr(new THREE.MeshBasicMaterial({ color: '#dfe8ff', transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, userData: { noGlow: true } })));
           anim.flash.position.set(b.cx + 600, b.maxY + 200, b.cz - 600); anim.flash.lookAt(b.cx, b.maxY, b.cz);
+          anim.flash.renderOrder = -9; // lynet lyser bag skyerne
           root.add(anim.flash);
           return root;
         },
@@ -8447,6 +8473,7 @@ WORLD_KITS.sten = {
     top: '#03020c', horizon: '#2a1650', bottom: '#1c0a24', sunElev: 28, sunAz: 35, sunColor: '#d6e0ff', sunInt: 2.4,
     hemiSky: '#8a7ad8', hemiInt: 1.0, fog: '#120a26', fogNear: 140, fogFar: 950, cloud: '#3a2a66', clouds: 0, stars: 1,
     stone: '#9a94b0', exposure: 1.22, lavaGlow: 1.1, moon: false,
+    grade: { lavaBloom: 0.16 },
   };
 
   window.SKYHOJ_KITS.starfield = {
@@ -9681,7 +9708,7 @@ WORLD_KITS.sten = {
             for (let k = 0; k < P.count; k++) P.setZ(k, Math.sin(P.getX(k) * 0.006 + i) * 120);
             const m = new THREE.Mesh(tr(g), M.aurora);
             m.position.set(b.cx + (i - 1.5) * 200, b.maxY + 260 + i * 40, b.cz - 500 + i * 300);
-            m.rotation.y = i * 0.6; root.add(m); anim.aurora.push(m);
+            m.rotation.y = i * 0.6; m.renderOrder = -9; root.add(m); anim.aurora.push(m); // før skydækket
           }
           // Svævende souvenirs fra de tidligere verdener i kredsløb (kun pynt)
           const shapes = [new THREE.CylinderGeometry(1.5, 1.5, 2.5, 16), new THREE.TorusGeometry(1.4, 0.6, 10, 20), new THREE.ConeGeometry(1.4, 2.6, 4), new THREE.BoxGeometry(2.2, 2.2, 2.2), new THREE.SphereGeometry(1.4, 14, 10)];
@@ -9818,7 +9845,7 @@ class Level {
         console.warn(`Verdenssættet "${this.def.kit || 'sten'}" bruger transmission – erstattet med gennemsigtighed`);
       }
       // c) Additivt lys gløder (medmindre det er store slør, der har userData.noGlow)
-      if (m.blending === THREE.AdditiveBlending && !m.userData.noGlow) glowBlend(m);
+      if (m.blending === THREE.AdditiveBlending) { if (m.userData.noGlow) noGlowBlend(m); else glowBlend(m); }
       // d) Signaler, der skal gløde uden at blive lysere i sig selv (mønter, portalbuer/krogpunkter)
       else if (m === MAT.coin) glowMask(m, 0.45);
       else if (m === MAT.anchor) glowMask(m, 0.3);
@@ -13095,7 +13122,12 @@ if (portraitMq) {
 //           3) opløsningen i trin af 0,25 ned til 0,75; den hæves igen live ved over 56 billeder/s
 // Computer: kun efterbehandlingen. Efterbehandling og knapper hæves kun mellem banerne (qualityOnLevelLoad).
 // ?post=N låser efterbehandlingens trin (tests).
-const quality = { pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0, tierFloor: 0, lite: false, liteTried: false, sum: 0, cnt: 0 };
+// Det første vindue efter en baneindlæsning tæller ikke (indlæsning og shader-oversættelse giver altid et hak).
+// Blev et trin ned beholdt på en bane, venter hævningen 1, 2, 4 … baner, så det ikke flimrer op og ned.
+const quality = {
+  pr: 1, max: 1.5, min: 0.75, floor: 0.75, trial: null, t: 0, n: 0, tierFloor: 0, lite: false, liteTried: false,
+  sum: 0, cnt: 0, skip: false, keptDown: false, backoff: 0, wait: 0,
+};
 function resetQualityFloor() {
   quality.floor = quality.min; quality.trial = null;
   quality.tierFloor = post.floorTier(); quality.liteTried = false;
@@ -13120,15 +13152,17 @@ function updateQuality(dt) {
   if (quality.t < 2) return;
   const fps = quality.n / quality.t;
   quality.t = 0; quality.n = 0;
+  if (quality.skip) { quality.skip = false; return; }
   quality.sum += fps; quality.cnt++;
   const tr = quality.trial;
   if (tr) {
     quality.trial = null;
     if (fps < tr.fps * 1.1) { // hjalp ikke
-      if (tr.kind === 'tier') { post.setTier(tr.prev); quality.tierFloor = tr.prev; }
+      // (aldrig over spillerens eget valg, hvis "Effekter" er slået fra imens)
+      if (tr.kind === 'tier') { post.setTier(Math.min(tr.prev, post.wantTier())); quality.tierFloor = post.tier; }
       else if (tr.kind === 'lite') { setQualityLite(false); quality.liteTried = true; }
       else { setQualityPr(tr.prev); quality.floor = tr.prev; }
-    }
+    } else quality.keptDown = true;
     return;
   }
   const canTier = !post.pinned && post.tier > quality.tierFloor;
@@ -13148,6 +13182,14 @@ function updateQuality(dt) {
 function qualityOnLevelLoad() {
   const avg = quality.cnt >= 3 ? quality.sum / quality.cnt : 0;
   quality.sum = 0; quality.cnt = 0;
+  quality.t = 0; quality.n = 0; quality.skip = true;
+  if (quality.keptDown) { // et trin ned hjalp på forrige bane: vent længere og længere med at prøve igen
+    quality.keptDown = false;
+    quality.backoff = Math.min(8, Math.max(1, quality.backoff * 2));
+    quality.wait = quality.backoff;
+    return;
+  }
+  if (quality.wait > 0) { quality.wait--; return; }
   if (avg <= 57) return;
   if (quality.lite) setQualityLite(false);
   else if (!post.pinned && post.tier < post.wantTier()) post.setTier(post.tier + 1);

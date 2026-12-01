@@ -221,6 +221,20 @@ module.exports = async (page, h) => {
     check('Telefon: 2× MSAA i scenemålet', r.sizes.samples === Math.min(2, r.max) && r.err === 0, `(samples ${r.sizes.samples})`);
   }
 
+  // 8. Almindelig start uden ?post= (som når man dobbeltklikker index.html): spillet skal starte og selv
+  //    vælge trin 2 på en computer. (Alle andre tests låser trinnet med ?post=, så de når aldrig denne vej.)
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await ev(() => localStorage.removeItem('skyhoj-grafik'));
+  await page.goto(page.url().replace(/&post=\d/, ''));
+  {
+    let r;
+    try {
+      await page.waitForFunction(() => window.skyhoj && window.skyhoj.game.state === 'menu', null, { timeout: 90000 });
+      r = await ev(() => ({ tier: window.skyhoj.post.tier, pinned: window.skyhoj.post.pinned, url: location.search }));
+    } catch (e) { r = { fejl: String(e).slice(0, 120) }; }
+    check('Spillet starter uden ?post= og vælger selv trin 2 på en computer', r.tier === 2 && r.pinned === false && !/post=/.test(r.url || 'post='), JSON.stringify(r));
+  }
+
   const errors = h.logs.filter((l) => l.startsWith('[pageerror]') || (l.startsWith('[error]') && !l.includes('Failed to load resource')) || l.includes('Efterbehandlingen er slået fra'));
   check('Ingen JavaScript- eller WebGL-fejl i konsollen', errors.length === 0, errors.join(' | ').slice(0, 300));
   const failed = results.filter((l) => l.startsWith('FAIL'));

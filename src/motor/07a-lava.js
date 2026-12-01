@@ -107,7 +107,6 @@ scene.add(lava);
 function setLavaTheme(theme) {
   lavaUniforms.uGlow.value = 0.85 + theme.lavaGlow * 0.15;
   lavaUniforms.uLavaFog.value.set(theme.fogNear * 1.6, Math.min(theme.fogFar * 1.6, 2300));
-  lavaUniforms.uLavaBloom.value = theme.grade?.lavaBloom ?? CFG.post.lavaBloom;
 }
 
 // Ekstra detaljer i lavaen (blank skorpe); slås fra på svage telefoner og altid på WebGL1

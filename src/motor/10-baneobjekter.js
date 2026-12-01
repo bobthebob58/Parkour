@@ -107,7 +107,7 @@ class Level {
         console.warn(`Verdenssættet "${this.def.kit || 'sten'}" bruger transmission – erstattet med gennemsigtighed`);
       }
       // c) Additivt lys gløder (medmindre det er store slør, der har userData.noGlow)
-      if (m.blending === THREE.AdditiveBlending && !m.userData.noGlow) glowBlend(m);
+      if (m.blending === THREE.AdditiveBlending) { if (m.userData.noGlow) noGlowBlend(m); else glowBlend(m); }
       // d) Signaler, der skal gløde uden at blive lysere i sig selv (mønter, portalbuer/krogpunkter)
       else if (m === MAT.coin) glowMask(m, 0.45);
       else if (m === MAT.anchor) glowMask(m, 0.3);

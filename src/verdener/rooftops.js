@@ -854,7 +854,7 @@
         for (const [y, op, sz] of [[ctx.lavaY + 10, 0.5, 2400], [ctx.lavaY + 26, 0.3, 2000]]) {
           const mt = tr(new THREE.MeshBasicMaterial({ map: ctx.TEX.glow, color: '#d0e5f6', transparent: true, opacity: op, depthWrite: false, fog: false }));
           const m = mesh(tr(new THREE.PlaneGeometry(sz, sz).rotateX(-PI / 2)), mt, true);
-          m.position.set(bd.cx, y, bd.cz); m.renderOrder = -1; root.add(m);
+          m.position.set(bd.cx, y, bd.cz); m.renderOrder = -9; root.add(m); // før skydækket
         }
 
         // Flyvemaskine-stribe høj oppe og ende på bane 3's candyskyer fjernt i horisonten

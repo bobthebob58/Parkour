@@ -48,6 +48,9 @@ light, keep 1.6–3.4), `hemiSky, hemiInt`, `fog, fogNear, fogFar` (keep fogFar 
 `transparent: true, depthWrite: false` materials placed 600–1800 m away (camera far plane is 2600).
 The sky dome is drawn last among the opaque objects, so an opaque material with `depthWrite: false`
 gets painted over by the sky: sky dressing that skips depth writes must be `transparent`.
+Give far sky dressing and big haze/mist layers `renderOrder = -9` (like the stars): the engine's clouds are one
+instanced deck drawn at `renderOrder -8`, first among the transparents, so anything at -9 is drawn before it
+and clouds in front cover it. Everything else (glows, particles, FX) is drawn after the deck.
 
 How a world is lit: the sun (`sunColor`, `sunInt`, with shadows), a weak hemisphere fill
 (`hemiSky` × `hemiInt` × `CFG.light.hemi`; its ground colour is a dark lava red × `lavaGlow`) and the
@@ -189,6 +192,7 @@ Motoren gennemgår alle banens materialer, når banen er bygget (`Level.finishMa
   Brug 0–0,5 til en svag farvetone, der ikke skal gløde.
 - **Additive materialer (`AdditiveBlending`) gløder automatisk.** Sæt `userData: { noGlow: true }` på store
   slør, lysstriber, himmelglød og glødeflader under platforme – ellers lægger de et mælket slør over billedet.
+  Et `noGlow`-slør tegnes stadig additivt, men rører ikke glødmasken (gløden bag det bevares).
 - Et uigennemsigtigt materiale, der skal gløde uden at lyse kraftigere i sig selv: `ctx.glowMask(m, k)` (k 0–1,
   motoren bruger den til mønter og krogpunkter).
 - **Ingen uigennemsigtige materialer med `depthWrite: false`** – himlen tegnes til sidst og ville dække dem.

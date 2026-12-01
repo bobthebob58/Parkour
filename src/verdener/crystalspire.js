@@ -155,7 +155,7 @@
             for (let k = 0; k < P.count; k++) P.setZ(k, Math.sin(P.getX(k) * 0.006 + i) * 120);
             const m = new THREE.Mesh(tr(g), M.aurora);
             m.position.set(b.cx + (i - 1.5) * 200, b.maxY + 260 + i * 40, b.cz - 500 + i * 300);
-            m.rotation.y = i * 0.6; root.add(m); anim.aurora.push(m);
+            m.rotation.y = i * 0.6; m.renderOrder = -9; root.add(m); anim.aurora.push(m); // før skydækket
           }
           // Svævende souvenirs fra de tidligere verdener i kredsløb (kun pynt)
           const shapes = [new THREE.CylinderGeometry(1.5, 1.5, 2.5, 16), new THREE.TorusGeometry(1.4, 0.6, 10, 20), new THREE.ConeGeometry(1.4, 2.6, 4), new THREE.BoxGeometry(2.2, 2.2, 2.2), new THREE.SphereGeometry(1.4, 14, 10)];

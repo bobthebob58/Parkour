@@ -1169,12 +1169,12 @@
           mistMat.map.repeat.set(7, 7);
           for (const [dy, off] of [[-26, 0], [-36, 0.37]]) {
             const m = new THREE.Mesh(tr(new THREE.PlaneGeometry(2600, 2600).rotateX(-PI / 2)), mistMat);
-            m.position.set(B.cx, B.minY + dy, B.cz); m.renderOrder = -1; m.userData.off = off; root.add(m);
+            m.position.set(B.cx, B.minY + dy, B.cz); m.renderOrder = -9; m.userData.off = off; root.add(m); // før skydækket
           }
           const sv = sunVec(), cen = new V3(B.cx, 0, B.cz);
           for (const [sc, op] of [[900, 0.55], [2600, 0.25]]) {
             const sp = new THREE.Sprite(tr(new THREE.SpriteMaterial({ map: ctx.TEX.glow, color: '#ffd7a0', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: op, userData: { noGlow: true } })));
-            sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); root.add(sp);
+            sp.position.copy(cen).addScaledVector(sv, 1500); sp.scale.set(sc, sc, 1); sp.renderOrder = -9; root.add(sp);
           }
           const bl = prop('balloon', () => new THREE.BufferGeometry());
           void bl;
